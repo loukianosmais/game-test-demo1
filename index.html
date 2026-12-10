@@ -213,6 +213,45 @@
   #confirm .row { display: flex; gap: 10px; }
   #confirm .row button { flex: 1; }
 
+  /* --- Συλλογή --- */
+  #gallery {
+    position: absolute; inset: 0; z-index: 25; display: none; align-items: center; justify-content: center;
+    background: rgba(5, 2, 12, 0.88); touch-action: auto;
+  }
+  #gallery.show { display: flex; }
+  #gallery .card {
+    width: min(94vw, 460px); background: #1a0a26; border: 4px solid #fff; border-radius: 6px; padding: 18px 16px;
+    box-shadow: 0 0 0 4px #ff4f8b; display: flex; flex-direction: column; gap: 14px; max-height: 94vh; overflow: auto; align-items: center;
+  }
+  #gallery h2 { font-size: clamp(13px, 3.8vw, 18px); color: #ffd0e2; font-weight: normal; text-align: center; }
+  #g-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; width: 100%; }
+  #g-grid button {
+    font: inherit; font-size: 8px; color: #fff; background: #2d1245; border: 3px solid #fff; border-radius: 6px;
+    aspect-ratio: 1 / 1.1; display: flex; align-items: center; justify-content: center; cursor: pointer; padding: 6px;
+  }
+  #g-grid button.locked { border-color: #6b5a82; color: #8b7aa8; font-size: clamp(16px, 5vw, 26px); cursor: default; }
+  #g-grid canvas { width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; }
+  #g-view { display: none; flex-direction: column; align-items: center; gap: 12px; width: 100%; }
+  #g-view.show { display: flex; }
+  #g-view canvas { width: min(70vw, 52vh, 300px); image-rendering: pixelated; border: 4px solid #fff; background: #000; }
+  #g-name { font-size: clamp(11px, 3.2vw, 15px); color: #ffd0e2; text-align: center; line-height: 1.7; }
+  #g-desc { font-size: clamp(8px, 2.4vw, 11px); color: #d8c8e8; text-align: center; line-height: 1.9; }
+  #gallery button.mbtn { font: inherit; font-size: clamp(9px, 2.7vw, 12px); color: #fff; background: #3a1550; border: 3px solid #fff; border-radius: 6px; padding: 12px 16px; cursor: pointer; }
+
+  /* --- Κολλάζ φωτογραφιών --- */
+  #collage { display: flex; flex-wrap: wrap; justify-content: center; align-content: center; gap: 0; max-width: 96vw; }
+  .polaroid {
+    --w: min(21vw, 22vh); width: var(--w); background: #fff6ee; padding: calc(var(--w) * .06) calc(var(--w) * .06) calc(var(--w) * .2);
+    box-sizing: border-box; margin: calc(var(--w) * -.03) calc(var(--w) * .02); opacity: 0; transform: scale(.82) rotate(var(--r));
+    transition: opacity 1.1s ease, transform 1.1s ease; box-shadow: 0 4px 0 rgba(0,0,0,.45); position: relative;
+  }
+  .polaroid.in { opacity: 1; transform: scale(1) rotate(var(--r)); }
+  .polaroid canvas { width: 100%; display: block; image-rendering: pixelated; }
+  .polaroid::after { content: '\2665'; position: absolute; bottom: calc(var(--w) * .035); right: calc(var(--w) * .08); color: #e8336f; font-size: calc(var(--w) * .1); }
+  @media (orientation: portrait) { .polaroid { --w: min(29vw, 19vh); } }
+  #interlude button.cont-btn { opacity: 0; transition: opacity 1s; pointer-events: none; }
+  #interlude button.cont-btn.in { opacity: 1; pointer-events: auto; }
+
   /* --- Οθόνη μετάβασης --- */
   #interlude {
     position: absolute; inset: 0; z-index: 30; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
@@ -260,6 +299,7 @@
         <label><span id="pm-music">Μουσική</span><input id="vol-music" type="range" min="0" max="100" step="5"></label>
         <label><span id="pm-sfx">Εφέ</span><input id="vol-sfx" type="range" min="0" max="100" step="5"></label>
         <button class="mbtn primary" id="btn-resume">Συνέχεια</button>
+        <button class="mbtn" id="btn-gallery"></button>
         <button class="mbtn" id="btn-restart">Επανεκκίνηση ημιεπιπέδου</button>
         <button class="mbtn" id="btn-new">Νέο παιχνίδι</button>
         <div id="confirm">
@@ -267,6 +307,15 @@
           <div class="row"><button class="mbtn primary" id="confirm-yes">Ναι</button><button class="mbtn" id="confirm-no">Όχι</button></div>
         </div>
         <div class="note">Στο iPhone: αν δεν ακούς ήχο, κλείσε τον διακόπτη σίγασης (στο πλάι του κινητού) και ανέβασε την ένταση.</div>
+      </div>
+    </div>
+
+    <div id="gallery">
+      <div class="card">
+        <h2 id="g-title"></h2>
+        <div id="g-grid"></div>
+        <div id="g-view"><canvas id="g-canvas"></canvas><div id="g-name"></div><div id="g-desc"></div></div>
+        <button class="mbtn" id="g-back"></button>
       </div>
     </div>
 
@@ -437,6 +486,7 @@
 
 <!-- ΠΑΙΧΝΙΔΙ: ο κώδικας είναι χωρισμένος σε αρχεία (js/ και levels/) -->
 <script src="js/config.js"></script>
+<script src="js/photos.js"></script>
 <script src="js/util.js"></script>
 <script src="js/font.js"></script>
 <script src="js/sprites.js"></script>
