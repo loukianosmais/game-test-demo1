@@ -631,6 +631,27 @@
     return { c: p.commit(), ax: 0, ay: 5 };
   }
 
+
+  // ---------------------- Κρεμαστός τοίχος + δοκάρι (τούνελ σκυψίματος) ------
+  function panelTile() {
+    const w = 32, h = 32, p = new Pix(w, h), W = PAL.wood;
+    p.rect(0, 0, w, h, c32('#4a2414'));
+    for (let x = 0; x < w; x += 8) { p.rect(x, 0, 1, h, c32('#2a1208')); p.rect(x + 1, 0, 1, h, c32('#6a3a1e')); }
+    for (let y = 6; y < h; y += 11) p.rect(0, y, w, 1, c32('#35190c'));
+    p.rect(0, 0, w, 2, c32('#2a1208'));
+    for (const [x, y] of [[3, 14], [27, 14], [3, 26], [27, 26]]) { p.rect(x, y, 2, 2, GOLD[1]); p.set(x, y, GOLD[3]); }
+    return { c: p.commit(), ax: 0, ay: 0 };
+  }
+  function beamLip() {
+    const w = 32, h = 12, p = new Pix(w, h);
+    p.rect(0, 0, w, h, RED[1]);
+    p.rect(0, 0, w, 2, c32('#2a1208'));
+    p.rect(0, 2, w, 2, RED[3]); p.rect(0, 4, w, 2, RED[2]);
+    p.rect(0, 8, w, 1, RED[0]);
+    p.rect(0, 9, w, 2, GOLD[2]); p.rect(0, 9, w, 1, GOLD[3]); p.rect(0, 11, w, 1, GOLD[0]);
+    return { c: p.commit(), ax: 0, ay: 0 };
+  }
+
   S.jpDecor = function (type, seed, opt) {
     switch (type) {
       case 'table': return table(seed);
@@ -654,6 +675,8 @@
     S.cloudDaySpr = [S.cloudDay(1), S.cloudDay(2), S.cloudDay(3)];
     S.starSpr = S.starFx();
     S.katanaSpr = katana();
+    S.panelTile = panelTile();
+    S.beamLip = beamLip();
     S.boats = {};
     for (const n of [2, 3, 4]) S.boats[n] = boat(n);
     const fr = (m, b) => { const L = sensei({ mood: m, bob: b }); return { L, R: U.mirror(L) }; };

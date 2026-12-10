@@ -54,12 +54,15 @@
       this.start = { c: 2, r: CFG.GROUND_ROW - 1 };
       this.hearts0 = []; this.specials0 = []; this.spikes = []; this.checkpoints0 = [];
       this.exit = null; this.decor = [];
+      this.panels = [];   // 'M': κρεμαστός τοίχος (στερεός)
+      this.beams = (def.beams || []).map(b => ({ x: b.c * T, y: 6 * T, w: b.w * T, h: 12 }));   // χαμηλό δοκάρι: περνάς μόνο σκυφτός
       this.sensei0 = null; this.senseiOpen = !!(this.opts && this.opts.senseiSolved);
       let specialIdx = 0;
       for (let r = 0; r < rows; r++) for (let c = 0; c < this.W; c++) {
         const ch = this.grid[r][c];
         const cx = c * T + T / 2, bottom = (r + 1) * T;
-        if (ch === 'P') this.start = { c, r };
+        if (ch === 'M') this.panels.push({ c, r });
+        else if (ch === 'P') this.start = { c, r };
         else if (ch === 'H') this.hearts0.push({ c, r, x: cx, y: r * T + T / 2 });
         else if (ch === 'S') {
           const id = (def.specials || [])[specialIdx++];
@@ -99,7 +102,8 @@
       if (ty >= this.H) return false;
       const s = this.sensei0;
       if (s && !this.senseiOpen && tx === s.c && ty >= s.r - 4 && ty <= s.r) return true;
-      return this.grid[ty][tx] === '#';
+      const ch = this.grid[ty][tx];
+      return ch === '#' || ch === 'M';
     }
     // Για ζωγραφική: κάτω από το χάρτη συνεχίζεται το χώμα
     renderSolid(tx, ty) {
@@ -199,7 +203,7 @@
     }
     newPlayer() {
       const P = CFG.PLAYER, s = this.spawn;
-      return { x: s.x, y: s.y, w: P.hitW, h: P.hitH, vx: 0, vy: 0, onGround: false, facing: 1, coyote: 0, buffer: 0, jumping: false, animT: 0, wasAir: false };
+      return { x: s.x, y: s.y, w: P.hitW, h: P.hitH, vx: 0, vy: 0, onGround: false, facing: 1, coyote: 0, buffer: 0, jumping: false, animT: 0, wasAir: false, crouch: false };
     }
 
     // ------------------------------------------------------------- Φυσική ---
@@ -211,13 +215,18 @@
       for (const pl of this.platforms) this.placePlatform(pl);
       if (p.ride) { p.x += p.ride.dx; p.y += p.ride.dy; }
       p.ride = null;
+      // σκύψιμο
+      if (inp.down && p.onGround && !p.crouch) { p.crouch = true; p.y += p.h - P.crouchH; p.h = P.crouchH; }
+      else if (p.crouch && (!inp.down || !p.onGround)) this.tryStand(p);
+      if (p.crouch && (inp.jumpPressed || p.buffer > 0) && p.coyote > 0 && !this.tryStand(p)) { p.buffer = 0; inp = Object.assign({}, inp, { jumpPressed: false }); }
       const dir = (inp.right ? 1 : 0) - (inp.left ? 1 : 0);
       const ctrl = p.onGround ? 1 : P.airControl;
       if (dir !== 0) {
         p.facing = dir;
         const turning = p.vx !== 0 && Math.sign(p.vx) !== dir;
         p.vx += dir * (turning ? P.decel : P.accel) * ctrl * dt;
-        if (Math.abs(p.vx) > P.speed) p.vx = dir * P.speed;
+        const vmax = p.crouch ? P.speed * P.crouchSpeed : P.speed;
+        if (Math.abs(p.vx) > vmax) p.vx = dir * vmax;
       } else {
         const f = (p.onGround ? P.decel : P.decel * 0.3) * dt;
         p.vx = Math.abs(p.vx) <= f ? 0 : p.vx - Math.sign(p.vx) * f;
@@ -250,6 +259,10 @@
           for (let ty = ty0; ty <= ty1; ty++) if (this.solid(tx0, ty)) { p.x = (tx0 + 1) * T; p.vx = 0; break; }
         }
       }
+      for (const b of this.beams) if (this.hit(p, b)) {
+        if (p.vx > 0) { p.x = b.x - p.w; p.vx = 0; } else if (p.vx < 0) { p.x = b.x + b.w; p.vx = 0; }
+      }
+      if (p.crouch && Math.abs(p.vx) > P.speed * P.crouchSpeed) p.vx = Math.sign(p.vx) * P.speed * P.crouchSpeed;
       // --- Κατακόρυφη κίνηση
       const wasGround = p.onGround;
       const y0 = p.y;
@@ -270,6 +283,10 @@
             p.y = (ty + 1) * T; p.vy = 0; ev.push('bump'); break;
           }
         }
+      }
+      for (const b of this.beams) if (this.hit(p, b)) {
+        if (p.vy < 0 && y0 >= b.y + b.h - 2) { p.y = b.y + b.h; p.vy = 0; ev.push('bump'); }
+        else if (p.vy >= 0 && y0 + p.h <= b.y + 2) { p.y = b.y - p.h; p.onGround = true; if (p.vy > 220) ev.push('land'); p.vy = 0; p.jumping = false; }
       }
       if (!p.onGround && p.vy >= 0) {
         for (const pl of this.platforms) {
@@ -304,6 +321,20 @@
       if (this.sensei0 && !this.senseiOpen && p.onGround && p.x + p.w >= this.sensei0.x - 4.5 * T && p.x + p.w < this.sensei0.x) ev.push({ type: 'sensei' });
       if (this.exit && this.hit(p, { x: this.exit.x - 14, y: this.exit.y - 70, w: 28, h: 70 })) ev.push('exit');
       return ev;
+    }
+
+    // Προσπαθεί να σηκωθεί όρθια (αν υπάρχει χώρος από πάνω). Επιστρέφει true αν στέκεται.
+    tryStand(p) {
+      const P = CFG.PLAYER, up = P.hitH - p.h;
+      if (!p.crouch) return true;
+      const top = p.y - up;
+      const tx0 = Math.floor(p.x / T), tx1 = Math.floor((p.x + p.w - 0.01) / T);
+      const ty0 = Math.floor(top / T), ty1 = Math.floor((p.y - 0.01) / T);
+      for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) if (this.solid(tx, ty)) return false;
+      const box = { x: p.x, y: top, w: p.w, h: P.hitH };
+      for (const b of this.beams) if (this.hit(box, b)) return false;
+      p.y = top; p.h = P.hitH; p.crouch = false;
+      return true;
     }
 
     hit(a, b) { return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y; }

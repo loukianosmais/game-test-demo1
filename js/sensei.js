@@ -33,7 +33,7 @@
 
     reset() {
       this.phase = null; this.t = 0; this.zoom = 0; this.zoomTarget = 0;
-      this.page = null; this.queue = []; this.after = null; this.btns = []; this.sel = 1;
+      this.page = null; this.queue = []; this.after = null; this.btns = []; this.sel = -1; this.order = [0, 1, 2, 3];
       this.fling = null; this.ring = null; this.trail = []; this.aura = 0; this.launched = false; this.chosen = -1;
       this._blipAt = 0; this.hit = false;
     }
@@ -49,8 +49,13 @@
       this.queue = TX.intro.map(t => ({ who: 's', text: t, pm: 'neutral', wm: 'idle' }));
       this.queue.push({ who: 's', text: TX.question, pm: 'neutral', wm: 'idle', ask: true });
       this.after = null;
-      this.sel = 1;
-      GameAudio.sfx('click');
+      this.sel = -1;   // καμία επιλογή μέχρι να πατήσει ο παίκτης (ώστε να μη φαίνεται η σωστή)
+      // τυχαία σειρά απαντήσεων σε κάθε συνάντηση
+      const o = [0, 1, 2, 3];
+      for (let i = 3; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [o[i], o[j]] = [o[j], o[i]]; }
+      this.order = o;
+      GameAudio.sfx('staff');
+      GameAudio.playMusic('tense');
     }
 
     next() {
@@ -61,8 +66,9 @@
       this.phase = pg.ask ? 'ask' : 'say';
     }
 
-    choose(i) {
+    choose(slot) {
       const g = this.g, s = g.save.sensei;
+      const i = this.order[slot];
       if (s.wrong.includes(i)) { GameAudio.sfx('click'); return; }
       this.chosen = i;
       const ok = i === TX.correct;
@@ -81,6 +87,7 @@
       this.phase = 'aside'; this.t = 0;
       this.from = { x: g.sen.x, y: g.sen.y };
       GameAudio.sfx('whoosh');
+      GameAudio.playMusic(g.def.music);
       g.burst(g.sen.x, g.sen.y - 30, 18, ['#ffe27a', '#ffffff', '#ff8fb6', '#ffd0e2']);
       this.to = { x: sn.ax, y: sn.ay };
     }
@@ -90,7 +97,9 @@
       const g = this.g;
       this.phase = 'wave'; this.t = 0; this.launched = false;
       g.shake = 1.0;
-      GameAudio.sfx('wrong');
+      GameAudio.sfx('staff');
+      GameAudio.sfx('charge');
+      this.blasted = false;
     }
     launch() {
       const g = this.g, p = g.p, sp = g.world.startSpawn();
@@ -98,7 +107,7 @@
       this.fling = { t: 0, dur: 1.55, x0: p.x, y0: p.y, x1: sp.x, y1: sp.y };
       this.phase = 'fling'; this.zoomTarget = 0;
       g.camSpeed = 14;
-      GameAudio.sfx('whoosh');
+      GameAudio.sfx('fling');
     }
 
     finish(bounce) {
@@ -107,6 +116,7 @@
       g.state = 'play'; g.inputLock = 0.35; g.pendingJump = false; g.camSpeed = 0;
       g.sen.mood = 'idle';
       if (window.Input) Input.clear();
+      GameAudio.playMusic(g.def.music);
       if (bounce) { g.bounces = 2; if (g.swords) { g.swords.clear(); g.swords.reset(0); } }
     }
 
@@ -137,7 +147,8 @@
         case 'zoomout': if (this.zoom <= 0.001) this.finish(false); break;
         case 'wave': {
           this.aura = Math.min(1, this.t / 0.5);
-          if (this.t > 0.3) { const r = (this.t - 0.3) * 420; this.ring = { r }; if (!this.hit && r > Math.abs((g.p.x + g.p.w / 2) - g.sen.x) - 8) { this.hit = true; g.p.vx = 0; } }
+          if (this.t > 0.3 && !this.blasted) { this.blasted = true; GameAudio.sfx('blast'); }
+          if (this.t > 0.3) { const r = (this.t - 0.3) * 420; this.ring = { r }; if (!this.hit && r > Math.abs((g.p.x + g.p.w / 2) - g.sen.x) - 8) { this.hit = true; g.p.vx = 0; GameAudio.sfx('impact'); GameAudio.sfx('hurt'); } }
           if (this.t >= 0.95) this.launch();
           break;
         }
@@ -172,11 +183,13 @@
       const dig = /^(Digit|Numpad)([1-4])$/.exec(c);
       if (this.askReady()) {
         if (dig) { e.preventDefault(); this.sel = +dig[2] - 1; this.choose(this.sel); return; }
+        const nav = ['ArrowLeft', 'KeyA', 'ArrowRight', 'KeyD', 'ArrowUp', 'KeyW', 'ArrowDown', 'KeyS'].includes(c);
+        if (nav && this.sel < 0) { this.sel = 0; return; }          // το πρώτο πάτημα απλά ξεκινά την επιλογή από την 1η θέση
+        if (c === 'Enter' || c === 'Space') { e.preventDefault(); if (this.sel >= 0) this.choose(this.sel); return; }
         if (c === 'ArrowLeft' || c === 'KeyA') { this.sel = (this.sel + 3) % 4; }
         else if (c === 'ArrowRight' || c === 'KeyD') { this.sel = (this.sel + 1) % 4; }
         else if (c === 'ArrowUp' || c === 'KeyW') { this.sel = (this.sel + 2) % 4; }
         else if (c === 'ArrowDown' || c === 'KeyS') { this.sel = (this.sel + 2) % 4; }
-        else if (c === 'Enter' || c === 'Space') { e.preventDefault(); this.choose(this.sel); }
         return;
       }
       if (c === 'Enter' || c === 'Space' || c === 'KeyZ' || c === 'ArrowRight') { e.preventDefault(); this.press(); }
@@ -283,11 +296,12 @@
         for (let i = 0; i < 4; i++) {
           const x = bx + 8 + (i % 2) * (bwid + gap), y = by + rh + 2 + Math.floor(i / 2) * (bhh + 4);
           this.btns.push({ i, x, y, w: bwid, h: bhh });
-          const crossed = wrong.includes(i), selected = this.sel === i && !crossed;
+          const idx = this.order[i];
+          const crossed = wrong.includes(idx), selected = this.sel === i && !crossed;
           ctx.fillStyle = crossed ? '#2a1a2c' : selected ? '#c2185b' : '#3a1230';
           ctx.fillRect(x, y, bwid, bhh);
           ctx.fillStyle = crossed ? '#5a3a58' : '#ffffff'; ctx.fillRect(x, y, bwid, 1); ctx.fillRect(x, y + bhh - 1, bwid, 1); ctx.fillRect(x, y, 1, bhh); ctx.fillRect(x + bwid - 1, y, 1, bhh);
-          const label = (i + 1) + '. ' + TX.answers[i];
+          const label = (i + 1) + '. ' + TX.answers[idx];
           const sp = Font.sprite(label, crossed ? '#7a5a78' : '#ffffff', crossed ? null : '#2a0a1c', 1);
           const lx = x + Math.round((bwid - sp.width) / 2), ly = y + Math.round((bhh - sp.height) / 2);
           ctx.drawImage(sp, lx, ly);

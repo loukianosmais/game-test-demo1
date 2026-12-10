@@ -10,14 +10,25 @@
 (function () {
   const T = CFG.TILE;
   const WARN = 1.0, SPEED = 330, LEN = 54;
+  const LANES = { low: 6.65, mid: 6.22, high: 5.5 };   // χαμηλά (πήδα) / μέση (πήδα ή σκύψε) / ψηλά (στάσου όρθια)
 
   class Swords {
-    constructor(list) {
-      this.list = (list || []).map(o => ({ c: o.c, y: o.y * T, st: 'idle', t: 0, x: 0 }));
+    // list: [{c, lanes:['low','mid','high'], jit}] — σε ΚΑΘΕ ξεκίνημα/respawn το ύψος
+    // (και λίγο η θέση σκανδάλης) επιλέγονται ΤΥΧΑΙΑ, ώστε να μην είναι ποτέ ίδια η σειρά.
+    constructor(list, rand) {
+      this.rand = rand || Math.random;
+      this.list = (list || []).map(o => ({ c0: o.c, jit: o.jit === undefined ? 1 : o.jit, lanes: o.lanes || (o.y !== undefined ? [o.y] : ['low', 'mid', 'high']), c: o.c, y: 0, st: 'idle', t: 0, x: 0, w: false }));
       this.pad = 0;   // επιπλέον περιθώριο hitbox (μόνο για τον αυτόματο έλεγχο)
     }
     // fromX: από πού ξεκινά η παίκτρια. Σπαθιά πριν από αυτό το σημείο θεωρούνται "ξοδεμένα".
-    reset(fromX) { for (const s of this.list) { s.st = s.c * T >= fromX ? 'idle' : 'done'; s.t = 0; } }
+    reset(fromX) {
+      for (const s of this.list) {
+        const lane = s.lanes[Math.floor(this.rand() * s.lanes.length)];
+        s.y = (typeof lane === 'number' ? lane : LANES[lane]) * T;
+        s.c = s.c0 + (this.rand() * 2 - 1) * s.jit;
+        s.st = s.c * T >= fromX ? 'idle' : 'done'; s.t = 0; s.w = false;
+      }
+    }
     clear() { for (const s of this.list) if (s.st === 'warn' || s.st === 'fly') s.st = 'done'; }
     get any() { return this.list.some(s => s.st === 'warn' || s.st === 'fly'); }
 
@@ -36,7 +47,15 @@
           const pd = this.pad;
           if (canHit !== false && s.x + 2 - pd < p.x + p.w && s.x + LEN - 4 + pd > p.x && s.y - 3 - pd < p.y + p.h && s.y + 3 + pd > p.y) {
             s.st = 'done'; hit = true;
-          } else if (s.x < camX - LEN - 40) s.st = 'done';
+          } else {
+            // ξυστά: ήχος σφυρίγματος μία φορά όταν περνά από την παίκτρια
+            if (!s.w && s.x < p.x + p.w + 4 && s.x + LEN > p.x) {
+              s.w = true;
+              const gap = Math.max(0, p.y - (s.y + 3), (s.y - 3) - (p.y + p.h));
+              if (gap <= 34 && sfx) sfx('whiz');
+            }
+            if (s.x < camX - LEN - 40) s.st = 'done';
+          }
         }
       }
       return hit;

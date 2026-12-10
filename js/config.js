@@ -16,6 +16,8 @@ window.CFG = {
   LIVES: 3,
   PLAYER: {
     hitW: 18, hitH: 28,
+    crouchH: 18,         // ύψος hitbox όταν σκύβει
+    crouchSpeed: 0.5,    // ταχύτητα σκυφτή (πολλαπλασιαστής)
     speed: 150,          // max ταχύτητα (px/s)
     accel: 1300,         // επιτάχυνση στο έδαφος
     decel: 1800,         // πέδηση όταν αφήνεις το κουμπί

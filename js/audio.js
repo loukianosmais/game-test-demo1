@@ -124,6 +124,64 @@
       noise({ freq: 600, ftype: 'bandpass', dur: 0.7, gain: 0.09 });
       tone({ type: 'sine', f0: 200, f1: 1200, dur: 0.6, gain: 0.05 });
     },
+
+    // σπαθί που περνά ξυστά: σφύριγμα με "Doppler"
+    whiz() {
+      const c = A.ctx, t = c.currentTime;
+      const src = c.createBufferSource(); src.buffer = A.noiseBuf;
+      const f = c.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 5;
+      f.frequency.setValueAtTime(4200, t); f.frequency.exponentialRampToValueAtTime(650, t + 0.3);
+      const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.2, t + 0.05); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.34);
+      src.connect(f); f.connect(g); g.connect(A.sfxGain); src.start(t); src.stop(t + 0.4);
+      tone({ type: 'sine', f0: 2600, f1: 700, dur: 0.26, gain: 0.04, t });
+    },
+    // Sensei: χτύπημα ραβδιού στο πάτωμα (ξύλο + μεταλλικός αντίλαλος)
+    staff() {
+      const t = A.ctx.currentTime;
+      tone({ type: 'sine', f0: 140, f1: 55, dur: 0.25, gain: 0.3, t });
+      noise({ freq: 1800, dur: 0.07, gain: 0.16, t });
+      [880, 1320, 1760].forEach((f, i) => tone({ type: 'sine', f0: f, dur: 0.9, gain: 0.05 / (i + 1), t, release: 0.6 }));
+    },
+    // φόρτιση ενέργειας (ανεβαίνει)
+    charge() {
+      const c = A.ctx, t = c.currentTime;
+      const o = c.createOscillator(), g = c.createGain(), lp = c.createBiquadFilter();
+      o.type = 'sawtooth'; o.frequency.setValueAtTime(70, t); o.frequency.exponentialRampToValueAtTime(900, t + 0.75);
+      lp.type = 'lowpass'; lp.frequency.setValueAtTime(300, t); lp.frequency.exponentialRampToValueAtTime(5000, t + 0.75);
+      g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.14, t + 0.6); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.85);
+      o.connect(lp); lp.connect(g); g.connect(A.sfxGain); o.start(t); o.stop(t + 0.9);
+      const lfo = c.createOscillator(), lg = c.createGain(); lfo.frequency.value = 22; lg.gain.value = 0.06;
+      lfo.connect(lg); lg.connect(g.gain); lfo.start(t); lfo.stop(t + 0.9);
+      noise({ freq: 2500, ftype: 'highpass', dur: 0.8, gain: 0.05, t });
+    },
+    // έκρηξη/κύμα ενέργειας
+    blast() {
+      const t = A.ctx.currentTime;
+      tone({ type: 'sine', f0: 120, f1: 30, dur: 0.6, gain: 0.35, t });
+      tone({ type: 'sawtooth', f0: 700, f1: 90, dur: 0.45, gain: 0.12, lp: 2400, t });
+      noise({ freq: 900, dur: 0.5, gain: 0.2, t });
+    },
+    // χτύπημα στην Αγγελική (κρότος + γυάλινο "κράκ")
+    impact() {
+      const t = A.ctx.currentTime;
+      tone({ type: 'square', f0: 220, f1: 40, dur: 0.3, gain: 0.2, lp: 1500, t });
+      noise({ freq: 3500, ftype: 'highpass', dur: 0.14, gain: 0.18, t });
+      [1568, 2093, 2637].forEach((f, i) => tone({ type: 'triangle', f0: f, f1: f * 0.7, dur: 0.18, gain: 0.05, t: t + 0.03 * i }));
+    },
+    // μεγάλη εκτόξευση (πέφτει στο βάθος)
+    fling() {
+      const t = A.ctx.currentTime;
+      noise({ freq: 900, ftype: 'bandpass', dur: 1.4, gain: 0.16, t });
+      tone({ type: 'sine', f0: 1400, f1: 180, dur: 1.3, gain: 0.08, t });
+      [0, 0.18, 0.36, 0.54, 0.72].forEach((d, i) => tone({ type: 'sine', f0: 2400 - i * 280, dur: 0.12, gain: 0.04, t: t + d }));
+    },
+    // βαριά προσγείωση μετά την εκτόξευση
+    crash() {
+      const t = A.ctx.currentTime;
+      tone({ type: 'sine', f0: 110, f1: 40, dur: 0.35, gain: 0.35, t });
+      noise({ freq: 700, dur: 0.3, gain: 0.2, t });
+      tone({ type: 'triangle', f0: 523, f1: 392, dur: 0.12, gain: 0.07, t: t + 0.08 });
+    },
     blip() { tone({ type: 'square', f0: 820, dur: 0.02, gain: 0.025 }); },
     blipLow() { tone({ type: 'triangle', f0: 300, dur: 0.035, gain: 0.07 }); },
     complete() {
@@ -176,7 +234,40 @@
     }
   };
 
+  // Δραματική / αγχωτική μουσική για τον Master Sensei: παλμός, πρίμο tremolo,
+  // μειωμένες συγχορδίες και τριτόνος. 16άρια (σε 4 ανά beat).
+  TRACKS.tense = {
+    tense: true, bpm: 126,
+    roots: [33, 33, 34, 33, 40, 39, 34, 32],       // A, A, Bb, A, E, Eb, Bb, Ab  (μπάσο ανά μπάρα)
+    chords: [[57, 60, 63, 66], [57, 60, 63, 66], [58, 61, 64, 67], [57, 60, 63, 69], [56, 59, 64, 68], [55, 59, 63, 66], [58, 62, 65, 68], [56, 60, 64, 67]],
+    mel: [[0, 81], [3, 82], [6, 81], [8, 78], [12, 76], [16, 81], [19, 82], [22, 85], [24, 84], [28, 78], [32, 88], [35, 87], [38, 85], [40, 82], [44, 81], [48, 76], [52, 77], [56, 78], [60, 82]]
+  };
+  function scheduleTense(tr, step, t) {
+    const sd = 60 / tr.bpm / 4;
+    const bar = Math.floor(step / 16) % tr.roots.length, s = step % 16, ch = tr.chords[bar], root = tr.roots[bar];
+    const d = A.musicGain;
+    // μπάσο ostinato (κάθε 16άρι, τονισμένο ανά beat)
+    tone({ type: 'sawtooth', f0: hz(root + (s % 8 === 6 ? 12 : 0)), dur: sd * 0.85, gain: s % 4 === 0 ? 0.13 : 0.075, attack: 0.004, release: 0.05, lp: 520, t, dest: d });
+    // καρδιοχτύπι (lub-dub)
+    if (s === 0 || s === 8) tone({ type: 'sine', f0: 95, f1: 42, dur: 0.16, gain: 0.34, t, dest: d });
+    if (s === 3 || s === 11) tone({ type: 'sine', f0: 80, f1: 40, dur: 0.12, gain: 0.2, t, dest: d });
+    // ταμπούρο σε κάθε 2ο beat
+    if (s === 4 || s === 12) noise({ freq: 1500, ftype: 'bandpass', dur: 0.09, gain: 0.07, t, dest: d });
+    // συγχορδία-"stab" με tremolo πρίμων χορδών
+    if (s === 0) ch.forEach(m => tone({ type: 'sawtooth', f0: hz(m), dur: sd * 11, gain: 0.03, attack: 0.25, release: 0.5, lp: 1300, t, dest: d }));
+    if (s % 2 === 0) tone({ type: 'square', f0: hz(ch[(s >> 1) % 4] + 24), dur: sd * 1.2, gain: 0.018, attack: 0.004, release: 0.04, lp: 3000, t, dest: d });
+    // μελωδία (ψιθυριστή, μικρές δευτέρες)
+    const ms = step % 64;
+    for (const [ss, m] of tr.mel) if (ss === ms) {
+      tone({ type: 'triangle', f0: hz(m), dur: sd * 3, gain: 0.07, attack: 0.01, release: 0.3, t, dest: d });
+      tone({ type: 'sine', f0: hz(m - 12), dur: sd * 3, gain: 0.05, attack: 0.01, release: 0.3, t, dest: d });
+    }
+    // ανεβαίνων θόρυβος στο τέλος κάθε τέταρτης μπάρας
+    if (bar % 4 === 3 && s >= 8) noise({ freq: 2000 + (s - 8) * 700, ftype: 'highpass', dur: sd * 1.1, gain: 0.025 + (s - 8) * 0.006, t, dest: d });
+  }
+
   function scheduleStep(tr, step, t) {
+    if (tr.tense) return scheduleTense(tr, step, t);
     const stepDur = 60 / tr.bpm / 2;
     const bar = Math.floor(step / 8) % tr.bars.length;
     const s8 = step % 8;
@@ -210,7 +301,7 @@
     A.track = tr; A.step = 0; A.nextTime = A.ctx.currentTime + 0.15;
     const tick = () => {
       if (!A.ctx || A.ctx.state !== 'running') return;
-      const stepDur = 60 / tr.bpm / 2;
+      const stepDur = 60 / tr.bpm / (tr.tense ? 4 : 2);
       while (A.nextTime < A.ctx.currentTime + 0.3) {
         scheduleStep(tr, A.step, A.nextTime);
         A.nextTime += stepDur; A.step++;

@@ -3,23 +3,24 @@
    ========================================================================== */
 (function () {
   const I = {
-    left: false, right: false, jumpHeld: false,
+    left: false, right: false, jumpHeld: false, down: false,
     jumpEdge: false,      // true μόνο στο πρώτο πάτημα (καταναλώνεται από τη μηχανή)
     pauseEdge: false, enabled: true
   };
   const keys = {};
-  const LEFT = ['ArrowLeft', 'KeyA'], RIGHT = ['ArrowRight', 'KeyD'];
+  const LEFT = ['ArrowLeft', 'KeyA'], RIGHT = ['ArrowRight', 'KeyD'], DOWN = ['ArrowDown', 'KeyS'];
   const JUMP = ['Space', 'ArrowUp', 'KeyW'];
 
   function recompute() {
     const touchL = I._touch.left, touchR = I._touch.right, touchJ = I._touch.jump;
+    I.down = DOWN.some(k => keys[k]) || I._touch.duck;
     I.left = LEFT.some(k => keys[k]) || touchL;
     I.right = RIGHT.some(k => keys[k]) || touchR;
     const j = JUMP.some(k => keys[k]) || touchJ;
     if (j && !I.jumpHeld) I.jumpEdge = true;
     I.jumpHeld = j;
   }
-  I._touch = { left: false, right: false, jump: false };
+  I._touch = { left: false, right: false, jump: false, duck: false };
 
   window.addEventListener('keydown', e => {
     if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
@@ -28,7 +29,7 @@
     keys[e.code] = true; recompute();
   });
   window.addEventListener('keyup', e => { keys[e.code] = false; recompute(); });
-  window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; I._touch = { left: false, right: false, jump: false }; recompute(); });
+  window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; I._touch = { left: false, right: false, jump: false, duck: false }; recompute(); });
 
   // ---- Touch: κάθε δάχτυλο αντιστοιχίζεται στο κουμπί που βρίσκεται από κάτω του ----
   const pointers = new Map();
@@ -42,7 +43,7 @@
     return null;
   }
   function refresh() {
-    const t = { left: false, right: false, jump: false };
+    const t = { left: false, right: false, jump: false, duck: false };
     for (const k of pointers.values()) if (k) t[k] = true;
     I._touch = t;
     document.querySelectorAll('#touch-controls [data-key]').forEach(el => el.classList.toggle('down', !!t[el.dataset.key]));
@@ -74,8 +75,8 @@
   I.consumePause = function () { const v = I.pauseEdge; I.pauseEdge = false; return v; };
   I.clear = function () {
     for (const k in keys) keys[k] = false;
-    pointers.clear(); I._touch = { left: false, right: false, jump: false };
-    I.left = I.right = I.jumpHeld = false; I.jumpEdge = false;
+    pointers.clear(); I._touch = { left: false, right: false, jump: false, duck: false };
+    I.left = I.right = I.jumpHeld = I.down = false; I.jumpEdge = false;
     document.querySelectorAll('#touch-controls [data-key]').forEach(el => el.classList.remove('down'));
   };
 

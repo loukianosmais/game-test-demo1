@@ -193,8 +193,8 @@
     stepPlay(dt) {
       const locked = this.inputLock > 0;
       const inp = locked
-        ? { left: false, right: false, jumpHeld: false, jumpPressed: false }
-        : { left: Input.left, right: Input.right, jumpHeld: Input.jumpHeld, jumpPressed: this.pendingJump };
+        ? { left: false, right: false, jumpHeld: false, jumpPressed: false, down: false }
+        : { left: Input.left, right: Input.right, jumpHeld: Input.jumpHeld, jumpPressed: this.pendingJump, down: Input.down };
       this.pendingJump = false;
       const p = this.p, ev = this.world.step(p, inp, dt);
       // σκόνη όταν τρέχεις
@@ -204,10 +204,10 @@
         switch (type) {
           case 'jump': GameAudio.sfx('jump'); this.dust(p.x + p.w / 2, p.y + p.h, 3); break;
           case 'land':
-            GameAudio.sfx('land'); this.dust(p.x + p.w / 2, p.y + p.h, 4);
+            GameAudio.sfx(this.bounces === 2 ? 'crash' : 'land'); this.dust(p.x + p.w / 2, p.y + p.h, this.bounces === 2 ? 10 : 4);
             if (this.bounces > 0) { p.vy = this.bounces === 2 ? -260 : -140; p.onGround = false; this.bounces--; }
             break;
-          case 'sensei': if (this.state === 'play' && this.sen && !this.world.senseiOpen) { this.swords.clear(); this.ev.fx = (p.x + p.w / 2 + this.sen.x) / 2; this.ev.start(); } break;
+          case 'sensei': if (this.state === 'play' && this.sen && !this.world.senseiOpen) { this.swords.clear(); if (p.crouch) { p.y -= CFG.PLAYER.hitH - p.h; p.h = CFG.PLAYER.hitH; p.crouch = false; } this.ev.fx = (p.x + p.w / 2 + this.sen.x) / 2; this.ev.start(); } break;
           case 'hurt:spike': if (this.invuln <= 0 && !this.god) this.hurt('spike'); break;
           case 'hurt:fall': if (!this.god) this.hurt('fall'); else this.respawnSoft(); break;
           case 'heart': this.collectHeart(e.ref); break;
@@ -397,6 +397,7 @@
         if (s.got || s.x < camX - 60 || s.x > camX + vw + 60) continue;
         this.drawSpecial(ctx, s, camX);
       }
+      this.drawPanels(ctx, camX);
       // εφέ event (αύρα, κύμα, ίχνος)
       this.ev.drawWorld(ctx, camX, yOff);
       if (this.swords) this.swords.draw(ctx, camX, yOff);
@@ -437,6 +438,36 @@
     }
 
     // Ατμός πάνω από τα καυτά μπολ ράμεν
+    // Κρεμαστοί τοίχοι + χαμηλά δοκάρια (περνάς σκυφτός) + υπόδειξη
+    drawPanels(ctx, camX) {
+      const w = this.world, yOff = this.yOff, vw = this.viewW;
+      if (!w.panels.length && !w.beams.length) return;
+      const pt = Sprites.panelTile.c, lip = Sprites.beamLip.c;
+      const up = Math.ceil(yOff / T);
+      for (const q of w.panels) {
+        const x = q.c * T - camX;
+        if (x < -T || x > vw) continue;
+        ctx.drawImage(pt, Math.round(x), Math.round(q.r * T + yOff));
+        if (q.r === 0) for (let k = 1; k <= up; k++) ctx.drawImage(pt, Math.round(x), Math.round(yOff - k * T));
+      }
+      for (const b of w.beams) {
+        if (b.x + b.w < camX || b.x > camX + vw) continue;
+        for (let x = b.x; x < b.x + b.w; x += T) ctx.drawImage(lip, Math.round(x - camX), Math.round(b.y + yOff));
+        // σκιά κάτω από το δοκάρι
+        ctx.fillStyle = 'rgba(40,16,8,0.22)'; ctx.fillRect(Math.round(b.x - camX), Math.round(b.y + b.h + yOff), b.w, 4);
+      }
+      for (const h of (this.def.hints || [])) {
+        const x = h.c * T - camX;
+        if (x < -80 || x > vw + 40) continue;
+        const bob = Math.round(Math.sin(this.time * 4) * 2);
+        const sp = Font.sprite(h.text, '#ffffff', '#6a1f45', 1);
+        const hx = Math.round(x - sp.width / 2), hy = Math.round(5 * T + yOff - 10 + bob);
+        ctx.drawImage(sp, hx, hy);
+        const ax = Math.round(x), ay = hy + sp.height + 3;
+        ctx.fillStyle = '#ff80b8'; ctx.fillRect(ax - 3, ay, 7, 1); ctx.fillRect(ax - 2, ay + 1, 5, 1); ctx.fillRect(ax - 1, ay + 2, 3, 1); ctx.fillRect(ax, ay + 3, 1, 1);
+      }
+    }
+
     drawSteam(ctx, k, camX) {
       const t = this.time, yOff = this.yOff, bx = k.c * T + 16 - camX, by = k.r * T + yOff + 8;
       for (let i = 0; i < 3; i++) {
@@ -535,6 +566,7 @@
       const p = this.p, S = Sprites.player;
       let key = 'idle0';
       if (this.state === 'dying' || (this.ev.phase === 'wave' && this.ev.hit)) key = 'hurt';
+      else if (p.crouch) key = 'crouch';
       else if (!p.onGround) key = p.vy < 0 ? 'jump' : 'fall';
       else if (Math.abs(p.vx) > 12) key = 'run' + (Math.floor(p.animT * (6 + Math.abs(p.vx) / 25)) % 4);
       else key = Math.floor(this.time * 1.7) % 2 ? 'idle1' : 'idle0';
@@ -542,7 +574,7 @@
       let alpha = 1;
       if (this.state === 'win') alpha = U.clamp(1 - (this.stateT - 0.5) / 0.7, 0, 1);
       const img = S[key][p.facing >= 0 ? 'R' : 'L'];
-      const dx = Math.round(p.x + p.w / 2 - 16 - camX), dy = Math.round(p.y + p.h - 31 + this.yOff);
+      const dx = Math.round(p.x + p.w / 2 - 16 - camX), dy = Math.round(p.y + p.h - (img.height - 1) + this.yOff);
       ctx.globalAlpha = alpha;
       ctx.drawImage(img, dx, dy);
       ctx.globalAlpha = 1;

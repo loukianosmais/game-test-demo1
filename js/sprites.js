@@ -675,6 +675,14 @@
     mk('run3', { by: -1, lLeg: [0, 0], rLeg: [0, 0], lHand: [10, 25], rHand: [21, 25], sway: 0 });
     mk('jump', { by: -1, lLeg: [-1, -3], rLeg: [1, -4], lHand: [5, 16], rHand: [26, 16], hairLift: 2, mouth: 'o' });
     mk('fall', { by: 0, lLeg: [-2, -1], rLeg: [2, -1], lHand: [4, 21], rHand: [27, 21], hairLift: -1 });
+    // σκυφτή: κόβουμε 10 γραμμές από τη μέση (κεφάλι + παπούτσια), ύψος 22
+    const sq = src => {
+      const c = U.canvas(32, 22), x = c.getContext('2d');
+      x.drawImage(src, 0, 0, 32, 16, 0, 0, 32, 16);
+      x.drawImage(src, 0, 26, 32, 6, 0, 16, 32, 6);
+      return c;
+    };
+    A.crouch = { R: sq(A.idle0.R), L: sq(A.idle0.L) };
     mk('hurt', { by: -1, lLeg: [-1, -2], rLeg: [1, -3], lHand: [5, 15], rHand: [26, 15], eyes: 'x', mouth: 'o', hairLift: 2 });
     return A;
   }

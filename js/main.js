@@ -277,8 +277,8 @@
     if (!el) return;
     const touch = document.body.classList.contains('touch');
     el.innerHTML = touch
-      ? 'ΚΡΑΤΑ ΤΑ ΒΕΛΗ ΓΙΑ ΚΙΝΗΣΗ<br>ΠΑΤΑ ΤΟ ΚΟΥΜΠΙ ΓΙΑ ΑΛΜΑ'
-      : 'A / D Ή ΒΕΛΗ : ΚΙΝΗΣΗ<br>SPACE / W / ΠΑΝΩ ΒΕΛΟΣ : ΑΛΜΑ';
+      ? 'ΚΡΑΤΑ ΤΑ ΒΕΛΗ ΓΙΑ ΚΙΝΗΣΗ<br>ΠΑΤΑ ΤΟ ΚΟΥΜΠΙ ΓΙΑ ΑΛΜΑ<br>ΜΠΛΕ ΚΟΥΜΠΙ : ΣΚΥΨΙΜΟ'
+      : 'A / D Ή ΒΕΛΗ : ΚΙΝΗΣΗ<br>SPACE / W / ΠΑΝΩ ΒΕΛΟΣ : ΑΛΜΑ<br>S / ΚΑΤΩ ΒΕΛΟΣ : ΣΚΥΨΙΜΟ';
     guide.t0 = performance.now(); guide.moved = guide.jumped = false;
     el.classList.add('show');
   }
