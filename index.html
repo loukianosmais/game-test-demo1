@@ -249,6 +249,7 @@
   .polaroid canvas { width: 100%; display: block; image-rendering: pixelated; }
   .polaroid::after { content: '\2665'; position: absolute; bottom: calc(var(--w) * .035); right: calc(var(--w) * .08); color: #e8336f; font-size: calc(var(--w) * .1); }
   @media (orientation: portrait) { .polaroid { --w: min(29vw, 19vh); } }
+  #interlude button.skip-btn { position: absolute; right: 12px; bottom: 12px; background: transparent; border: 2px solid #b7a3c8; color: #d8c8e8; font-size: clamp(8px, 2.3vw, 11px); padding: 10px 12px; }
   #interlude button.cont-btn { opacity: 0; transition: opacity 1s; pointer-events: none; }
   #interlude button.cont-btn.in { opacity: 1; pointer-events: auto; }
 
