@@ -877,9 +877,10 @@
       case 'log': return S.log(seed);
       case 'bench': return S.bench();
       case 'lamp': return S.lamp();
-      case 'sign': return S.sign((opt && opt.lines) || ['ΑΛΣΟΣ', 'ΚΗΦΙΣΙΑΣ']);
+      case 'sign': return (opt && opt.style === 'wood') ? S.jpDecor('woodsign', seed, opt) : S.sign((opt && opt.lines) || ['ΑΛΣΟΣ', 'ΚΗΦΙΣΙΑΣ']);
       case 'gate': return S.gate();
     }
+    if (S.jpDecor) { const r = S.jpDecor(type, seed, opt); if (r) return r; }
     throw new Error('Άγνωστο decor: ' + type);
   };
   const decorCache = {};
@@ -903,7 +904,9 @@
       const f = S[CFG.ITEMS[k].sprite];
       if (typeof f === 'function') S.items[k] = f();
     }
+    if (S.buildJP) S.buildJP();
   };
 
+  S._h = { leafPix, ellMask, trunkPix, blit };
   window.Sprites = S;
 })();

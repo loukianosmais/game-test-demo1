@@ -130,12 +130,63 @@
     if (next) Save.data.half = next;
     Save.write();
     if (next && Levels[next]) {
-      Boot.game.loadHalf(next, Save.data);
+      Boot.game.loadHalf(next, Save.data, { cross: true });
+      GameAudio.playMusic(Boot.game.def.music);
     } else {
-      showInterlude(next);
+      showLoading();
     }
   }
-  // Προσωρινή οθόνη μέχρι να προστεθεί το επόμενο ημιεπίπεδο
+  function hasNext(id) {
+    const n = CFG.SEQUENCE[CFG.SEQUENCE.indexOf(id) + 1];
+    return !!(n && Levels[n]);
+  }
+  // Οθόνη φόρτωσης Επίπεδο 1 -> Επίπεδο 2 (1ος χρόνος -> 2ος χρόνος).
+  // Το Επίπεδο 2 δεν υπάρχει ακόμα: στο τέλος εμφανίζεται «Σύντομα...».
+  function showLoading() {
+    const el = $('interlude'), TT = CFG.TEXT;
+    el.innerHTML = '';
+    el.style.background = 'linear-gradient(#12040f, #3b0a24)';
+    const mk = (cls, txt) => { const d = document.createElement('div'); if (cls) d.className = cls; d.textContent = txt; return d; };
+    const years = document.createElement('div');
+    years.style.cssText = 'display:flex;gap:14px;align-items:center;font-size:clamp(11px,3.6vw,18px);color:#ff80b8';
+    years.innerHTML = '<span style="color:#fff">1</span><span>&#9829;</span><span style="color:#ffd0e2;opacity:.5">2</span>';
+    el.appendChild(years);
+    el.appendChild(mk('big', TT.loadingTitle));
+    const sub = mk('sub', TT.loadingSub);
+    el.appendChild(sub);
+    const bar = document.createElement('div');
+    bar.style.cssText = 'width:min(70vw,360px);height:18px;border:3px solid #fff;padding:2px;box-sizing:border-box';
+    const fill = document.createElement('div');
+    fill.style.cssText = 'height:100%;width:0%;background:repeating-linear-gradient(90deg,#ff4f82 0 8px,#c2185b 8px 10px)';
+    bar.appendChild(fill);
+    el.appendChild(bar);
+    el.classList.add('show');
+    Boot.game.setPaused(true);
+    let pct = 0;
+    const iv = setInterval(() => {
+      pct = Math.min(100, pct + 2 + Math.random() * 3);
+      fill.style.width = Math.floor(pct / 5) * 5 + '%';
+      if (pct >= 100) {
+        clearInterval(iv);
+        setTimeout(() => {
+          el.innerHTML = '';
+          el.appendChild(mk('big', TT.soonTitle));
+          el.appendChild(mk('sub', TT.soonSub));
+          const b = document.createElement('button');
+          b.textContent = TT.replay;
+          b.onclick = () => {
+            el.classList.remove('show'); el.style.background = '#000';
+            Save.data.half = CFG.SEQUENCE[0]; Save.write();
+            Boot.game.loadHalf(CFG.SEQUENCE[0], Save.data);
+            GameAudio.playMusic(Boot.game.def.music);
+            Boot.game.setPaused(false);
+          };
+          el.appendChild(b);
+        }, 500);
+      }
+    }, 120);
+  }
+  // (παλιά προσωρινή οθόνη, κρατιέται για χρήση αργότερα)
   function showInterlude(next) {
     const el = $('interlude');
     el.innerHTML = '';
@@ -170,13 +221,18 @@
     wireMenu();
 
     const game = new Game(cv, {
-      onComplete, special: onSpecial, showMessage, hideMessage, hudRight,
+      onComplete, special: onSpecial, showMessage, hideMessage, hudRight, hasNext,
       save: () => Save.write()
     });
     Boot.game = game;
     game.debug = params.get('debug') === '1';
     game.god = params.get('god') === '1';
     layout();
+    // πάτημα/άγγιγμα στον καμβά (διάλογος sensei)
+    cv.addEventListener('pointerdown', e => {
+      const r = cv.getBoundingClientRect();
+      game.pointer((e.clientX - r.left) * game.viewW / r.width, (e.clientY - r.top) * game.viewH / r.height);
+    });
     game.loadHalf(Save.data.half, Save.data);
     if (params.get('tp')) game.teleportToCol(parseInt(params.get('tp'), 10) || 0);
     Boot.ready = true;

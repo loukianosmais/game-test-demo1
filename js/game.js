@@ -29,7 +29,13 @@
       this.debug = false; this.god = false;
       this.fps = 60; this._fpsAcc = 0; this._fpsN = 0;
       this.tintCache = {};
+      this.ev = new SenseiEvent(this);
+      this.sen = null; this.camSpeed = 0; this.bounces = 0; this.greetT = 0; this.greetArm = true;
+      this.crossImg = null; this.crossT = 0;
+      window.addEventListener('keydown', e => { if (this.ev.active) this.ev.key(e); });
     }
+    // Πάτημα/άγγιγμα πάνω στον καμβά (συντεταγμένες λογικών pixels)
+    pointer(x, y) { if (this.ev.active) this.ev.pointer(x, y); }
 
     // ----------------------------------------------------------- Οθόνη -----
     setView(w, h) {
@@ -42,20 +48,29 @@
     }
 
     // ------------------------------------------------------ Φόρτωση χάρτη ---
-    loadHalf(id, save) {
+    loadHalf(id, save, opts) {
       const def = Levels[id];
       if (!def) throw new Error('Δεν υπάρχει ημιεπίπεδο ' + id);
+      if (opts && opts.cross && this.world) {   // cross-fade από το προηγούμενο επίπεδο
+        const c = U.canvas(this.cv.width, this.cv.height);
+        c.getContext('2d').drawImage(this.cv, 0, 0);
+        this.crossImg = c; this.crossT = 0;
+      }
       this.save = save || this.save || { found: {} };
+      if (!this.save.sensei) this.save.sensei = { solved: false, wrong: [] };
       this.def = def; this.id = id;
-      this.world = new World(def, { found: this.save.found });
+      this.world = new World(def, { found: this.save.found, senseiSolved: this.save.sensei.solved });
       this.prerenderTerrain();
       this.bd = Backdrop.build(def.theme, this.viewW, this.viewH);
       this.restart(true);
+      if (opts && opts.cross) { this.fade = 0; this.fadeDir = 0; }
     }
 
     restart(first) {
       const w = this.world;
       w.reset();
+      this.initSensei();
+      this.swords = new Swords(this.def.swords); this.swords.reset(0);
       this.lives = CFG.LIVES;
       this.heartsGot = 0;
       this.p = w.newPlayer();
@@ -69,6 +84,16 @@
       this.startFade(-1, first ? 1.2 : 0.7);
       this.hooks.hideMessage && this.hooks.hideMessage();
       if (window.Input) Input.clear();
+    }
+
+    initSensei() {
+      const w = this.world, sn = w.sensei0;
+      this.ev.reset(); this.bounces = 0; this.camSpeed = 0; this.greetT = 0;
+      if (!sn) { this.sen = null; return; }
+      const solved = !!(this.save.sensei && this.save.sensei.solved);
+      w.senseiOpen = solved;
+      this.sen = solved ? { x: sn.ax, y: sn.ay, mood: 'happy' } : { x: sn.x, y: sn.y, mood: 'idle' };
+      this.greetArm = true;
     }
 
     snapCamera() {
@@ -96,7 +121,7 @@
             const nb = { u: w.renderSolid(tx, ty - 1), d: w.renderSolid(tx, ty + 1), l: w.renderSolid(tx - 1, ty), r: w.renderSolid(tx + 1, ty) };
             let depth = 0;
             for (let k = ty - 1; k >= 0 && w.renderSolid(tx, k) && depth < 3; k--) depth++;
-            x.drawImage(Sprites.terrainTile(tx, ty, nb, depth), (tx - s * SW) * T, ty * T);
+            x.drawImage((this.def.terrain === 'wood' ? Sprites.terrainTileWood : Sprites.terrainTile)(tx, ty, nb, depth), (tx - s * SW) * T, ty * T);
           }
         }
         this.strips.push({ x: s * SW * T, c });
@@ -114,9 +139,10 @@
 
     decorSprite(d) {
       const spr = Sprites.decor(d.t, d.seed, d.opt);
-      if (NO_TINT[d.t]) return spr;
+      const tint = Backdrop.THEMES[this.def.theme].decorTint;
+      if (NO_TINT[d.t] || !tint) return spr;
       const key = d.t + '|' + d.seed + '|' + JSON.stringify(d.opt || {});
-      return this.tintCache[key] || (this.tintCache[key] = Backdrop.tintSprite(spr, 'rgba(12,22,70,0.20)'));
+      return this.tintCache[key] || (this.tintCache[key] = Backdrop.tintSprite(spr, tint));
     }
 
     // ---------------------------------------------------------- Κύκλος -----
@@ -131,7 +157,7 @@
       // κάμερα (ανά frame)
       if (this.state !== 'dying' && this.state !== 'gameover') {
         const t = this.targetCam();
-        this.camX += (t - this.camX) * Math.min(1, dt * 6.5);
+        this.camX += (t - this.camX) * Math.min(1, dt * (this.camSpeed || 6.5));
       }
       // fade
       if (this.fadeDir !== 0) {
@@ -147,6 +173,8 @@
       if (this.shake > 0) this.shake -= dt;
       if (this.lifeShake > 0) this.lifeShake -= dt;
       this.bannerT += dt;
+      this.updateGreet(dt);
+      if (this.crossImg) { this.crossT += dt; if (this.crossT >= 1.6) this.crossImg = null; }
     }
 
     simStep(dt) {
@@ -158,6 +186,7 @@
         case 'dying': this.stepDying(dt); break;
         case 'gameover': this.stepGameOver(dt); break;
         case 'win': this.stepWin(dt); break;
+        case 'event': this.ev.update(dt); break;
       }
     }
 
@@ -174,7 +203,11 @@
         const type = typeof e === 'string' ? e : e.type;
         switch (type) {
           case 'jump': GameAudio.sfx('jump'); this.dust(p.x + p.w / 2, p.y + p.h, 3); break;
-          case 'land': GameAudio.sfx('land'); this.dust(p.x + p.w / 2, p.y + p.h, 4); break;
+          case 'land':
+            GameAudio.sfx('land'); this.dust(p.x + p.w / 2, p.y + p.h, 4);
+            if (this.bounces > 0) { p.vy = this.bounces === 2 ? -260 : -140; p.onGround = false; this.bounces--; }
+            break;
+          case 'sensei': if (this.state === 'play' && this.sen && !this.world.senseiOpen) { this.swords.clear(); this.ev.fx = (p.x + p.w / 2 + this.sen.x) / 2; this.ev.start(); } break;
           case 'hurt:spike': if (this.invuln <= 0 && !this.god) this.hurt('spike'); break;
           case 'hurt:fall': if (!this.god) this.hurt('fall'); else this.respawnSoft(); break;
           case 'heart': this.collectHeart(e.ref); break;
@@ -188,6 +221,8 @@
         }
         if (this.state !== 'play') break;
       }
+      // ιπτάμενα katana
+      if (this.state === 'play' && this.swords && this.swords.update(dt, p, this.camX, this.viewW, n => GameAudio.sfx(n), this.invuln <= 0 && !this.god)) this.hurt('sword');
     }
 
     // -------------------------------------------------- Απώλεια ζωής -------
@@ -197,9 +232,9 @@
       this.lifeShake = 0.7;
       this.state = 'dying'; this.stateT = 0; this.cause = cause;
       GameAudio.sfx(this.lives > 0 ? 'hurt' : 'die');
-      this.shake = cause === 'spike' ? 0.3 : 0;
+      this.shake = cause !== 'fall' ? 0.3 : 0;
       this.burst(p.x + p.w / 2, p.y + p.h / 2, 12, ['#ff6fa4', '#ffffff', '#ffc3de']);
-      if (cause === 'spike') { p.vy = -360; p.vx = -p.facing * 50; }
+      if (cause !== 'fall') { p.vy = -360; p.vx = -p.facing * 50; }
       else { p.vx = 0; }
       p.onGround = false;
     }
@@ -222,6 +257,7 @@
     }
     respawn() {
       this.p = this.world.newPlayer();
+      if (this.swords) { this.swords.clear(); this.swords.reset(this.p.x + this.p.w / 2); }
       this.invuln = 1.8; this.inputLock = 0.3;
       this.state = 'play'; this.stateT = 0;
       this.snapCamera();
@@ -260,7 +296,8 @@
       const keep = CFG.PLAYER.speed; CFG.PLAYER.speed = 62;
       this.world.step(p, inp, dt);
       CFG.PLAYER.speed = keep;
-      if (this.stateT > 0.9 && this.fadeDir === 0 && this.fade === 0) this.startFade(1, 0.9);
+      const cross = this.hooks.hasNext && this.hooks.hasNext(this.id);
+      if (!cross && this.stateT > 0.9 && this.fadeDir === 0 && this.fade === 0) this.startFade(1, 0.9);
       if (this.stateT > 2.1) {
         this.state = 'done';
         this.hooks.onComplete && this.hooks.onComplete({ id: this.id, hearts: this.heartsGot, total: this.world.hearts0.length });
@@ -287,11 +324,20 @@
       const ctx = this.ctx, w = this.world;
       if (!w) return;
       const vw = this.viewW, vh = this.viewH, yOff = this.yOff;
+      const night = this.def.theme === 'night';
       let camX = Math.round(this.camX);
       let shx = 0, shy = 0;
       if (this.shake > 0) { shx = Math.round((Math.random() - 0.5) * 5); shy = Math.round((Math.random() - 0.5) * 5); }
       ctx.save();
       ctx.translate(shx, shy);
+      // ζουμ κάμερας (event του sensei): ακέραιο μέγεθος στο τέλος ώστε να μένουν καθαρά τα pixels
+      const zk = this.ev.zoom;
+      if (zk > 0.001 && this.sen) {
+        const e = zk * zk * (3 - 2 * zk), z = 1 + e;
+        const fx = this.ev.fx - camX, fy = this.sen.y - 30 + yOff;
+        const ayT = Math.max(vh * 0.7, vh - 384);
+        ctx.translate(fx, fy + (ayT - fy) * e); ctx.scale(z, z); ctx.translate(-fx, -fy);
+      }
       Backdrop.draw(ctx, this.bd, camX, this.time);
 
       const view0 = camX - 140, view1 = camX + vw + 140;
@@ -301,8 +347,8 @@
         const spr = this.decorSprite(d);
         ctx.drawImage(spr.c, Math.round(d.x - camX - spr.ax), Math.round(d.y + (d.sink || 0) - spr.ay + yOff));
       }
-      // λάμψη φανοστατών
-      for (const d of w.decor) {
+      // λάμψη φανοστατών (μόνο νύχτα)
+      if (night) for (const d of w.decor) {
         if (d.t !== 'lamp' || d.x < view0 || d.x > view1) continue;
         const spr = Sprites.decor('lamp', d.seed);
         ctx.drawImage(Game.glow, Math.round(d.x - camX - 65), Math.round(d.y - spr.ay + 15 + yOff - 65 + (d.sink || 0)));
@@ -312,15 +358,24 @@
         if (s.x + s.c.width < camX || s.x > camX + vw) continue;
         ctx.drawImage(s.c, Math.round(s.x - camX), yOff);
       }
-      // πυγολαμπίδες (πίσω από τα αντικείμενα)
-      this.drawFireflies(ctx, camX);
+      // πυγολαμπίδες (νύχτα)
+      if (night) this.drawFireflies(ctx, camX);
 
-      // spikes
-      const sp = Sprites.spikeTile;
+      // spikes / μπολ ράμεν
+      const sp = Sprites.spikeTile, rm = Sprites.ramenTile;
       for (const k of w.spikes) {
         const x = k.c * T;
         if (x < camX - 40 || x > camX + vw + 40) continue;
-        ctx.drawImage(sp.c, Math.round(x - camX), Math.round(k.r * T + yOff + 1));
+        if (k.kind === 'ramen') {
+          ctx.drawImage(rm.c, Math.round(x - camX), Math.round(k.r * T + yOff + 1));
+          this.drawSteam(ctx, k, camX);
+        } else ctx.drawImage(sp.c, Math.round(x - camX), Math.round(k.r * T + yOff + 1));
+      }
+      // κινούμενες πλατφόρμες
+      for (const pl of w.platforms) {
+        const spr = Sprites.boats[pl.tiles];
+        if (!spr || pl.x + pl.w < camX - 20 || pl.x > camX + vw + 20) continue;
+        ctx.drawImage(spr.c, Math.round(pl.x - camX), Math.round(pl.y + yOff - 1));
       }
       // checkpoints
       const fr = Math.floor(this.time * 3) % 2;
@@ -328,6 +383,8 @@
         const spr = (cp.active ? Sprites.flagOn : Sprites.flagOff)[fr];
         ctx.drawImage(spr.c, Math.round(cp.x - camX - spr.ax), Math.round(cp.y - spr.ay + yOff));
       }
+      // sensei
+      if (this.sen) this.drawSensei(ctx, camX);
       // καρδιές
       const hs = Sprites.heart;
       for (const h of w.hearts) {
@@ -340,8 +397,12 @@
         if (s.got || s.x < camX - 60 || s.x > camX + vw + 60) continue;
         this.drawSpecial(ctx, s, camX);
       }
+      // εφέ event (αύρα, κύμα, ίχνος)
+      this.ev.drawWorld(ctx, camX, yOff);
+      if (this.swords) this.swords.draw(ctx, camX, yOff);
       // παίκτρια
-      this.drawPlayer(ctx, camX);
+      if (this.ev.phase === 'fling') this.ev.drawFlingStar(ctx, camX, yOff);
+      else this.drawPlayer(ctx, camX);
       // σωματίδια / κείμενα
       for (const q of this.particles) {
         const a = 1 - q.t / q.life;
@@ -356,14 +417,81 @@
         ctx.drawImage(spr, Math.round(q.x - camX - spr.width / 2), Math.round(q.y + yOff));
       }
       ctx.globalAlpha = 1;
+      if (this.sen && this.greetT > 0) this.drawGreeting(ctx, camX);
       ctx.restore();
 
+      if (this.def.theme === 'day') this.drawPetals(ctx);
+      if (this.swords) this.swords.drawMarkers(ctx, this.yOff, vw, this.time);
       this.drawHUD(ctx);
+      this.ev.draw(ctx);
       if (this.debug) this.drawDebug(ctx, camX);
       if (this.fade > 0) {
         ctx.fillStyle = `rgba(0,0,0,${this.fade})`;
         ctx.fillRect(0, 0, vw, vh);
       }
+      if (this.crossImg) {
+        ctx.globalAlpha = Math.max(0, 1 - this.crossT / 1.6);
+        ctx.drawImage(this.crossImg, 0, 0, vw, vh);
+        ctx.globalAlpha = 1;
+      }
+    }
+
+    // Ατμός πάνω από τα καυτά μπολ ράμεν
+    drawSteam(ctx, k, camX) {
+      const t = this.time, yOff = this.yOff, bx = k.c * T + 16 - camX, by = k.r * T + yOff + 8;
+      for (let i = 0; i < 3; i++) {
+        const ph = (t * 0.55 + i / 3 + k.c * 0.37) % 1;
+        const x = Math.round(bx + (i - 1) * 6 + Math.sin(ph * 7 + i * 2) * 3);
+        const y = Math.round(by - ph * 30);
+        const sz = ph < 0.35 ? 2 : ph < 0.7 ? 3 : 4;
+        ctx.fillStyle = `rgba(255,255,255,${0.75 * (1 - ph)})`;
+        ctx.fillRect(x - sz / 2, y, sz, sz);
+        ctx.fillStyle = `rgba(255,236,230,${0.45 * (1 - ph)})`;
+        ctx.fillRect(x - sz / 2 + 1, y - 2, sz, 2);
+      }
+    }
+
+    // Πέταλα σακούρα που πέφτουν (ημέρα)
+    drawPetals(ctx) {
+      const vw = this.viewW, vh = this.viewH, t = this.time;
+      for (let i = 0; i < 18; i++) {
+        const h1 = U.hash(i, 1, 5), h2 = U.hash(i, 2, 5);
+        const x = ((h1 * vw + t * (16 + (i % 4) * 6) - this.camX * 0.05) % (vw + 20) + vw + 20) % (vw + 20) - 10;
+        const y = ((h2 * vh + t * (24 + (i % 3) * 8)) % (vh + 10)) - 5;
+        const sx = Math.round(x + Math.sin(t * 1.4 + i) * 8);
+        ctx.fillStyle = i % 3 ? '#ffb7cd' : '#ffd6e2';
+        ctx.fillRect(sx, Math.round(y), 3, 2);
+        ctx.fillStyle = '#ff8fb6'; ctx.fillRect(sx + 1, Math.round(y) + 1, 2, 1);
+      }
+    }
+
+    drawSensei(ctx, camX) {
+      const sn = this.sen, p = this.p, S = Sprites.sensei, yOff = this.yOff;
+      const face = this.world.senseiOpen ? (p.x + p.w / 2 < sn.x ? -1 : 1) : -1;
+      const key = sn.mood === 'angry' ? 'angry' : sn.mood === 'happy' ? 'happy' : (Math.floor(this.time * 1.4) % 2 ? 'idle1' : 'idle0');
+      const img = S[key][face < 0 ? 'L' : 'R'];
+      ctx.drawImage(img, Math.round(sn.x - S.ax - camX), Math.round(sn.y - 68 + yOff));
+    }
+
+    drawGreeting(ctx, camX) {
+      const sn = this.sen, spr = Font.sprite(CFG.SENSEI.greet, '#2a0a1c', null, 1);
+      const w = spr.width + 12, h = 17;
+      const x = Math.round(sn.x - camX - w / 2), y = Math.round(sn.y - 68 + this.yOff - h - 6 - Math.sin(this.time * 3) * 1.5);
+      ctx.globalAlpha = Math.min(1, this.greetT / 0.4);
+      ctx.fillStyle = '#2a0a1c'; ctx.fillRect(x, y + 1, w, h - 2); ctx.fillRect(x + 1, y, w - 2, h);
+      ctx.fillStyle = '#fffaf0'; ctx.fillRect(x + 1, y + 2, w - 2, h - 4); ctx.fillRect(x + 2, y + 1, w - 4, h - 2);
+      ctx.fillStyle = '#2a0a1c'; ctx.fillRect(x + w / 2 - 3, y + h, 6, 1); ctx.fillRect(x + w / 2 - 2, y + h + 1, 4, 1); ctx.fillRect(x + w / 2 - 1, y + h + 2, 2, 1);
+      ctx.fillStyle = '#fffaf0'; ctx.fillRect(x + w / 2 - 2, y + h - 1, 4, 1); ctx.fillRect(x + w / 2 - 1, y + h, 2, 1);
+      ctx.drawImage(spr, x + 6, y + 5);
+      ctx.globalAlpha = 1;
+    }
+    updateGreet(dt) {
+      if (!this.sen || !this.world.senseiOpen) { this.greetT = 0; return; }
+      if (this.state !== 'play') return;
+      const d = Math.abs(this.p.x + this.p.w / 2 - this.sen.x);
+      if (d < 5 * T && this.greetArm) { this.greetT = 2.8; this.greetArm = false; }
+      if (d > 9 * T) this.greetArm = true;
+      if (this.greetT > 0) this.greetT -= dt;
     }
 
     drawFireflies(ctx, camX) {
@@ -406,7 +534,7 @@
     drawPlayer(ctx, camX) {
       const p = this.p, S = Sprites.player;
       let key = 'idle0';
-      if (this.state === 'dying') key = 'hurt';
+      if (this.state === 'dying' || (this.ev.phase === 'wave' && this.ev.hit)) key = 'hurt';
       else if (!p.onGround) key = p.vy < 0 ? 'jump' : 'fall';
       else if (Math.abs(p.vx) > 12) key = 'run' + (Math.floor(p.animT * (6 + Math.abs(p.vx) / 25)) % 4);
       else key = Math.floor(this.time * 1.7) % 2 ? 'idle1' : 'idle0';

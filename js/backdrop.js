@@ -16,9 +16,24 @@
       hills: { fill: '#1f3470', rim: '#34509a' },
       tint: { mid: 'rgba(14,32,70,0.78)', near: 'rgba(10,28,60,0.55)' },
       stars: true, moon: true,
-      cloud: true
+      cloud: true,
+      decorTint: 'rgba(12,22,70,0.20)'
+    },
+    day: {
+      sky: ['#f4a0b6', '#f8aebc', '#fbbfc2', '#fed0c4', '#ffdcc6', '#ffe8cf', '#fff2da'],
+      mist: '#ffe4cc',
+      hills: { fill: '#e3a0b6', rim: '#f4bfca' },
+      tint: { mid: 'rgba(255,175,195,0.45)', near: 'rgba(255,190,195,0.18)' },
+      stars: false, moon: false, sun: true,
+      cloud: 'day',
+      decorTint: null,
+      types: ['sakura', 'bamboo', 'pine', 'sakura', 'bamboo'],
+      ntypes: ['sakura', 'pine', 'bamboo', 'sakura', 'pine'],
+      houses: 'jp'
     }
   };
+  // Εσωτερικός χώρος εστιατορίου: ίδια "μέρα" απέξω (φαίνεται από τα παράθυρα)
+  THEMES.indoor = Object.assign({}, THEMES.day, { indoor: true, decorTint: null });
   B.THEMES = THEMES;
 
   const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
@@ -131,6 +146,97 @@
     }
   }
 
+  // Ιαπωνικά σπίτια/παγόδα στο μακρινό στρώμα (σιλουέτες με καμπύλες στέγες)
+  function drawJpHouses(layer, P, base, list) {
+    const x = layer.getContext('2d');
+    for (const v of list) for (const off of [-P, 0, P]) {
+      const bx = Math.round(v.x + off), by = base - v.h;
+      if (v.pagoda) {
+        for (let t = 0; t < 3; t++) {
+          const w = v.w - t * 8, yy = by + t * 16;
+          x.fillStyle = '#e8c9bd'; x.fillRect(bx + (v.w - w) / 2 + 3, yy + 5, w - 6, 11);
+          x.fillStyle = '#8a4a5c'; x.fillRect(bx + (v.w - w) / 2 - 3, yy + 2, w + 6, 4);
+          x.fillRect(bx + (v.w - w) / 2 - 5, yy, 4, 3); x.fillRect(bx + (v.w - w) / 2 + w + 1, yy, 4, 3);
+          x.fillStyle = '#c0707e'; x.fillRect(bx + (v.w - w) / 2 + 6, yy + 8, 4, 5); x.fillRect(bx + (v.w - w) / 2 + w - 10, yy + 8, 4, 5);
+        }
+        x.fillStyle = '#8a4a5c'; x.fillRect(bx + v.w / 2 - 1, by - 10, 2, 11);
+        continue;
+      }
+      x.fillStyle = '#ecd2c4'; x.fillRect(bx, by + 6, v.w, v.h - 6);
+      x.fillStyle = '#8a4a5c';
+      for (let i = 0; i < 6; i++) x.fillRect(bx - 4 + i, by + 5 - i, v.w + 8 - i * 2, 1 + (i === 0 ? 2 : 0));
+      x.fillRect(bx - 4, by + 4, v.w + 8, 3);
+      x.fillStyle = '#c0707e';
+      for (const [wx, wy] of v.win) x.fillRect(bx + wx, by + wy, 4, 6);
+      x.fillStyle = '#fff0d0'; for (const [wx, wy] of v.win) x.fillRect(bx + wx + 1, by + wy + 1, 2, 4);
+    }
+  }
+
+
+  // Τοίχος εστιατορίου: οροφή με δοκάρια, ταπετσαρία, ξύλινο ποδαράκι και
+  // μεγάλα παράθυρα (shoji) με τρύπες, ώστε να φαίνεται η μέρα απέξω.
+  // Επαναλαμβάνεται οριζόντια με περίοδο P.
+  function buildWall(viewW, viewH, groundY) {
+    const P = 224;
+    const c = U.canvas(P, viewH), x = c.getContext('2d');
+    x.imageSmoothingEnabled = false;
+    const R = (col, rx, ry, rw, rh) => { x.fillStyle = col; x.fillRect(rx, ry, rw, rh); };
+    const rng = U.rng(4242);
+    const wx0 = 48, ww = 128;                       // παράθυρο
+    const wy0 = 44, wy1 = Math.max(wy0 + 60, groundY - 46);
+    // κάτω από το πάτωμα (φαίνεται μόνο στα κενά)
+    R('#1c0f0a', 0, groundY, P, viewH - groundY);
+    for (let yy = groundY + 6; yy < viewH; yy += 14) R('#2a1710', 0, yy, P, 2);
+    // τοίχος
+    R('#e3c99c', 0, 0, P, groundY);
+    for (let i = 0; i < 260; i++) R(rng() < 0.5 ? '#d9bb8a' : '#ecd6ae', Math.floor(rng() * P), 34 + Math.floor(rng() * (groundY - 34)), 2, 1);
+    // ποδαράκι (wainscot)
+    const wt = groundY - 38;
+    R('#5a3018', 0, wt, P, 3); R('#a8693c', 0, wt + 3, P, 35); R('#c27d4a', 0, wt + 3, P, 2);
+    for (let px = 0; px < P; px += 28) { R('#7a4424', px, wt + 5, 1, 33); R('#c27d4a', px + 1, wt + 5, 1, 33); }
+    R('#3a1c0e', 0, groundY - 3, P, 3);
+    // οροφή + δοκάρι
+    R('#2e170e', 0, 0, P, 30); R('#4a2814', 0, 4, P, 3); R('#1d0e08', 0, 22, P, 8);
+    for (let px = 0; px < P; px += 56) { R('#4a2814', px + 22, 0, 12, 30); R('#6a3c1e', px + 22, 0, 2, 30); R('#1d0e08', px + 32, 0, 2, 30); }
+    R('#7a4a22', 0, 30, P, 2); R('#b0825a', 0, 32, P, 2);
+    R('rgba(90,50,20,0.25)', 0, 34, P, 3);
+    // παράθυρο: πλαίσιο, τρύπα, ενισχυτικά, περβάζι
+    R('#4a2410', wx0 - 7, wy0 - 7, ww + 14, wy1 - wy0 + 14);
+    R('#7a4424', wx0 - 7, wy0 - 7, ww + 14, 2); R('#7a4424', wx0 - 7, wy0 - 7, 2, wy1 - wy0 + 14);
+    x.clearRect(wx0, wy0, ww, wy1 - wy0);
+    const gw = ww / 3;
+    R('#5a3018', wx0 + Math.round(gw) - 1, wy0, 3, wy1 - wy0); R('#5a3018', wx0 + Math.round(gw * 2) - 1, wy0, 3, wy1 - wy0);
+    const my = wy0 + Math.round((wy1 - wy0) * 0.38);
+    R('#5a3018', wx0, my, ww, 3);
+    R('#5a3018', wx0 - 1, wy0 - 1, ww + 2, 2); R('#5a3018', wx0 - 1, wy1 - 1, ww + 2, 2);
+    R('#5a3018', wx0 - 1, wy0, 2, wy1 - wy0); R('#5a3018', wx0 + ww - 1, wy0, 2, wy1 - wy0);
+    R('#8a5a30', wx0 - 11, wy1 + 7, ww + 22, 5); R('#c8905a', wx0 - 11, wy1 + 7, ww + 22, 1); R('#3a1c0e', wx0 - 11, wy1 + 11, ww + 22, 2);
+    // κολώνα ανάμεσα στα παράθυρα: φανάρι (chochin) + κρεμαστό ρολό
+    const cx0 = wx0 + ww + (P - ww) / 2 - 0;                // κέντρο της κολώνας
+    const pcx = Math.round((wx0 + ww + 8 + P + wx0 - 8) / 2) % P;
+    const lan = (lx, ly) => {
+      R('#2a1a14', lx - 1, 32, 2, ly - 32);
+      R('#1b1210', lx - 7, ly, 14, 3);
+      x.fillStyle = '#b3242c'; x.beginPath(); x.ellipse(lx, ly + 15, 11, 13, 0, 0, 7); x.fill();
+      x.fillStyle = '#e04a46'; x.beginPath(); x.ellipse(lx - 2, ly + 13, 8, 11, 0, 0, 7); x.fill();
+      x.fillStyle = '#ff8a68'; x.beginPath(); x.ellipse(lx - 4, ly + 10, 3, 6, 0, 0, 7); x.fill();
+      R('#8a1a22', lx - 11, ly + 10, 22, 1); R('#8a1a22', lx - 10, ly + 19, 20, 1);
+      R('#fff0c8', lx - 3, ly + 12, 6, 6); R('#1b1210', lx - 7, ly + 27, 14, 3);
+    };
+    lan(0, 40); lan(P, 40);
+    // ρολό (kakejiku)
+    const sy0 = 86, sy1 = Math.min(wt - 12, sy0 + 70);
+    for (const pcx of [0, P]) if (sy1 - sy0 > 30) {
+      R('#2a1810', pcx - 15, sy0 - 3, 30, 3);
+      R('#f3e6c2', pcx - 13, sy0, 26, sy1 - sy0); R('#d9c492', pcx - 13, sy0, 2, sy1 - sy0);
+      R('#1b3a6a', pcx - 15, sy0, 2, sy1 - sy0); R('#1b3a6a', pcx + 13, sy0, 2, sy1 - sy0);
+      R('#2a1810', pcx - 15, sy1, 30, 3);
+      x.strokeStyle = '#17141a'; x.lineWidth = 3; x.beginPath(); x.arc(pcx, (sy0 + sy1) / 2, 8, 0.6, 6.0); x.stroke();
+      R('#c0272d', pcx + 5, sy1 - 12, 4, 4);
+    }
+    return { c, P };
+  }
+
   B.tintSprite = tintSprite;
 
   B.build = function (themeName, viewW, viewH) {
@@ -148,27 +254,35 @@
     const rng = U.rng(77);
     // μεσαίο στρώμα
     const midItems = [], nearItems = [];
-    const types = ['cypress', 'pine', 'oak', 'cypress', 'oak'];
+    const types = theme.types || ['cypress', 'pine', 'oak', 'cypress', 'oak'];
     for (let x = 20, i = 0; x < P2; x += 54 + Math.floor(rng() * 40), i++) {
       const t = types[i % types.length];
-      const o = t === 'cypress' ? { h: 60 + Math.floor(rng() * 40) } : { size: 0.62 + rng() * 0.2 };
+      const o = (t === 'cypress' || t === 'bamboo') ? { h: 60 + Math.floor(rng() * 40) } : { size: 0.62 + rng() * 0.2 };
       midItems.push({ t, seed: 100 + i, x, o });
     }
     T.mid = buildTreeLayer(P2, hC + 40, base, midItems, theme.tint.mid, mistRgb, 0);
-    drawVillas(T.mid, P2, base, [
+    if (theme.houses === 'jp') {
+      drawJpHouses(T.mid, P2, base, [
+        { x: 110, w: 34, h: 24, win: [[6, 12], [16, 12], [26, 12]] },
+        { x: 300, w: 34, h: 54, pagoda: true },
+        { x: 470, w: 30, h: 22, win: [[6, 11], [18, 11]] },
+        { x: 640, w: 34, h: 24, win: [[6, 12], [16, 12], [26, 12]] }
+      ]);
+    } else drawVillas(T.mid, P2, base, [
       { x: 120, w: 30, h: 22, win: [[5, 8], [14, 8], [22, 8]] },
       { x: 430, w: 26, h: 20, win: [[6, 8], [16, 8]] },
       { x: 640, w: 34, h: 24, win: [[5, 9], [15, 9], [25, 9]] }
     ]);
     // εγγύτερο στρώμα (μεγαλύτερα δέντρα, λιγότερο σκούρα)
-    const ntypes = ['oak', 'pine', 'cypress', 'oak', 'pine'];
+    const ntypes = theme.ntypes || ['oak', 'pine', 'cypress', 'oak', 'pine'];
     for (let x = 40, i = 0; x < P3; x += 110 + Math.floor(rng() * 60), i++) {
       const t = ntypes[i % ntypes.length];
-      const o = t === 'cypress' ? { h: 96 } : { size: 0.9 + rng() * 0.25 };
+      const o = (t === 'cypress' || t === 'bamboo') ? { h: 96 } : { size: 0.9 + rng() * 0.25 };
       nearItems.push({ t, seed: 300 + i, x, o });
     }
     T.near = buildTreeLayer(P3, hC + 40, base, nearItems, theme.tint.near, mistRgb, 0);
     T.P = { hills: P1, mid: P2, near: P3 };
+    if (theme.indoor) T.wall = buildWall(viewW, viewH, T.groundY);
     T.base = base;
 
     // αστέρια (συντεταγμένες σε "οθόνη-χώρο", τρεμοπαίζουν)
@@ -204,6 +318,11 @@
       }
       ctx.globalAlpha = 1;
     }
+    // ήλιος (ημέρα)
+    if (T.theme.sun) {
+      const m = Sprites.sunSpr;
+      ctx.drawImage(m.c, Math.round(vw * 0.72 - camX * 0.01) - m.ax, 78 - m.ay);
+    }
     // φεγγάρι
     if (T.theme.moon) {
       const m = Sprites.moonSpr;
@@ -212,7 +331,7 @@
     }
     // σύννεφα
     if (T.theme.cloud) {
-      const cl = Sprites.cloudSpr;
+      const cl = T.theme.cloud === 'day' ? Sprites.cloudDaySpr : Sprites.cloudSpr;
       const span = vw + 240;
       [[0, 70, 5], [1, 112, 3], [2, 44, 4]].forEach(([k, y, sp], i) => {
         const x = ((((i * 190) + time * sp - camX * 0.06) % span) + span) % span - 120;
@@ -228,6 +347,10 @@
     layer(T.hills, T.P.hills, 0.06, T.base);
     layer(T.mid, T.P.mid, 0.17, T.base);
     layer(T.near, T.P.near, 0.36, T.base);
+    if (T.wall) {
+      const P = T.wall.P, ox = -Math.floor((camX * 0.5) % P);
+      for (let x = ox; x < vw; x += P) ctx.drawImage(T.wall.c, x, 0);
+    }
   };
 
   window.Backdrop = B;

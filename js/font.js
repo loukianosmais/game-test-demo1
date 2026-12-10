@@ -54,6 +54,7 @@
     9: '.###./#...#/#...#/.####/....#/....#/.###.',
     '-': '...../...../...../#####/...../...../.....',
     '.': '...../...../...../...../...../.##../.##..',
+    ',': '...../...../...../...../.##../..#../.#...',
     ':': '...../.##../.##../...../.##../.##../.....',
     '!': '..#../..#../..#../..#../..#../...../..#..',
     '?': '.###./#...#/....#/...#./..#../...../..#..',
@@ -82,12 +83,14 @@
   }
 
   const cache = {};
+  // κεφαλαία χωρίς τόνους/διαλυτικά (το 'ΐ' γίνεται 2 χαρακτήρες με toUpperCase)
+  const up = t => t.toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   const Font = {
     ADV: 6,
     width(text, scale) {
       scale = scale || 1;
       let w = 0;
-      for (const ch of text.toUpperCase()) w += (ch === ' ' ? 3 : 6) * scale;
+      for (const ch of up(text)) w += (ch === ' ' ? 3 : 6) * scale;
       return Math.max(0, w - scale);
     },
     // Επιστρέφει canvas με το κείμενο (cached). outline = χρώμα περιγράμματος ή null
@@ -103,7 +106,7 @@
       const draw = (col, ox, oy) => {
         x.fillStyle = col;
         let cx = pad + ox;
-        for (const ch of text.toUpperCase()) {
+        for (const ch of up(text)) {
           if (ch === ' ') { cx += 3 * scale; continue; }
           const g = glyph(ch);
           if (g) {

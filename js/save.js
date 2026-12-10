@@ -8,7 +8,7 @@
     half: CFG.SEQUENCE[0],       // ποιο ημιεπίπεδο παίζει τώρα
     found: {},                   // special items που βρέθηκαν { id: true }
     best: {},                    // καλύτερο σκορ καρδιών ανά ημιεπίπεδο
-    sensei: false,               // λύθηκε το ερώτημα του sensei (για το 1.2)
+    sensei: { solved: false, wrong: [] },   // ερώτημα sensei (1.2): λύθηκε; ποιες λάθος απαντήσεις δοκιμάστηκαν
     vol: { music: CFG.AUDIO.music, sfx: CFG.AUDIO.sfx }
   });
   const Save = {
@@ -21,6 +21,8 @@
           this.data = Object.assign(defaults(), d);
           this.data.vol = Object.assign(defaults().vol, d.vol || {});
           if (!CFG.SEQUENCE.includes(this.data.half)) this.data.half = CFG.SEQUENCE[0];
+          const sn = this.data.sensei;
+          this.data.sensei = (sn && typeof sn === 'object') ? { solved: !!sn.solved, wrong: Array.isArray(sn.wrong) ? sn.wrong.filter(n => n >= 0 && n < 4) : [] } : { solved: !!sn, wrong: [] };
         }
       } catch (e) { this.data = defaults(); }
       return this.data;

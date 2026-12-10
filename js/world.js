@@ -10,14 +10,24 @@
    Διακοσμητικά (δεν έχουν σύγκρουση, κάθονται στο κάτω μέρος του κελιού):
      Y κυπαρίσσι   Q πεύκο   O πλατύφυλλο   b θάμνος
      L φανοστάτης  N παγκάκι  G κορμός       s πινακίδα τοπωνυμίου
+   Ιαπωνικά (1.2): R μπολ ράμεν (εμπόδιο!)   K Master Sensei (φράζει το δρόμο)
+     T τραπέζι με σούσι   J φανάρι χαρτί   W μπαμπού   Z σακούρα
+     I τόρι   U πέτρινο φανάρι   V μπονσάι
+   Κινούμενες πλατφόρμες: δες το def.platforms στο αρχείο του επιπέδου.
    ========================================================================== */
 (function () {
   const T = CFG.TILE;
-  const DECOR_MARK = { Y: 'cypress', Q: 'pine', O: 'oak', b: 'bush', L: 'lamp', N: 'bench', G: 'log', s: 'sign', X: 'gate' };
+  const DECOR_MARK = {
+    Y: 'cypress', Q: 'pine', O: 'oak', b: 'bush', L: 'lamp', N: 'bench', G: 'log', s: 'sign', X: 'gate',
+    T: 'table', J: 'lanternpole', W: 'bamboo', Z: 'sakura', I: 'torii', U: 'stonelantern', V: 'bonsai'
+  };
+
+  const DECOR_INDOOR = { Z: 'maneki', U: 'andon' };
 
   class World {
     constructor(def, opts) {
       opts = opts || {};
+      this.opts = opts;
       this.def = def;
       this.id = def.id;
       this.H = CFG.LEVEL_ROWS;
@@ -44,6 +54,7 @@
       this.start = { c: 2, r: CFG.GROUND_ROW - 1 };
       this.hearts0 = []; this.specials0 = []; this.spikes = []; this.checkpoints0 = [];
       this.exit = null; this.decor = [];
+      this.sensei0 = null; this.senseiOpen = !!(this.opts && this.opts.senseiSolved);
       let specialIdx = 0;
       for (let r = 0; r < rows; r++) for (let c = 0; c < this.W; c++) {
         const ch = this.grid[r][c];
@@ -54,16 +65,24 @@
           const id = (def.specials || [])[specialIdx++];
           if (id) this.specials0.push({ id, c, r, x: cx, y: r * T + T / 2 });
         }
-        else if (ch === '^') this.spikes.push({ c, r, x: c * T + 6, y: r * T + 12, w: T - 12, h: T - 14 });
+        else if (ch === '^') this.spikes.push({ c, r, x: c * T + 6, y: r * T + 12, w: T - 12, h: T - 14, kind: 'spike' });
+        else if (ch === 'R') this.spikes.push({ c, r, x: c * T + 6, y: r * T + 13, w: T - 12, h: T - 16, kind: 'ramen' });
+        else if (ch === 'K') {
+          const a = (def.sensei && def.sensei.aside) || [4, -2];
+          this.sensei0 = { c, r, x: cx, y: bottom, ax: cx + a[0] * T, ay: bottom + a[1] * T };
+        }
         else if (ch === 'C') this.checkpoints0.push({ c, r, x: cx, y: bottom });
         else if (ch === 'X') {
           this.exit = { c, r, x: cx, y: bottom };
-          this.decor.push({ t: 'gate', x: cx, y: bottom, seed: 1, sink: 2 });
+          this.decor.push({ t: def.exitGate || 'gate', x: cx, y: bottom, seed: 1, sink: 2 });
         }
         else if (DECOR_MARK[ch]) {
-          const t = DECOR_MARK[ch];
+          const t = (def.indoor && DECOR_INDOOR[ch]) || DECOR_MARK[ch];
           const d = { t, x: cx, y: bottom, seed: 1 + ((c * 7 + r * 3) % 5), sink: 3 };
-          if (t === 'sign') d.opt = { lines: def.sign || ['ΑΛΣΟΣ', 'ΚΗΦΙΣΙΑΣ'] };
+          if (t === 'sign') d.opt = { lines: def.sign || ['ΑΛΣΟΣ', 'ΚΗΦΙΣΙΑΣ'], style: def.signStyle };
+          if (t === 'table') d.seed = (c * 3 + r) % 4;
+          if (t === 'sakura') d.opt = { size: 0.95 + ((c * 13) % 3) * 0.08 };
+          if (t === 'bamboo') d.opt = { h: 104 + ((c * 11) % 4) * 8 };
           if (t === 'oak' || t === 'pine') d.opt = { size: 0.95 + ((c * 13) % 4) * 0.08 };
           if (t === 'cypress') d.opt = { h: 88 + ((c * 11) % 4) * 6 };
           if (t === 'bush') d.opt = { size: 1 + ((c * 5) % 3) * 0.12 };
@@ -78,6 +97,8 @@
       if (tx < 0 || tx >= this.W) return true;
       if (ty < 0) return false;
       if (ty >= this.H) return false;
+      const s = this.sensei0;
+      if (s && !this.senseiOpen && tx === s.c && ty >= s.r - 4 && ty <= s.r) return true;
       return this.grid[ty][tx] === '#';
     }
     // Για ζωγραφική: κάτω από το χάρτη συνεχίζεται το χώμα
@@ -102,6 +123,7 @@
       this.spikes.forEach(s => mark(s.c)); this.hearts0.forEach(h => { /* οι καρδιές είναι στον αέρα */ });
       this.decor.forEach(d => mark(Math.floor(d.x / T)));
       mark(this.start.c); this.checkpoints0.forEach(cp => mark(cp.c));
+      if (this.sensei0) { for (let k = -3; k <= 6; k++) taken.add(this.sensei0.c + k); }
       if (this.exit) { mark(this.exit.c); mark(this.exit.c - 1); mark(this.exit.c + 1); }
       const flat = c => {
         const s = this.surfaceRow(c);
@@ -120,6 +142,8 @@
             const d = { t, x: c * T + T / 2 + Math.floor((rng() - 0.5) * 12), y: (s) * T, seed: 20 + Math.floor(rng() * 6), sink: 5, auto: true };
             if (t === 'oak' || t === 'pine') d.opt = { size: 0.9 + Math.floor(rng() * 3) * 0.1 };
             if (t === 'cypress') d.opt = { h: 84 + Math.floor(rng() * 4) * 8 };
+            if (t === 'sakura') d.opt = { size: 0.9 + Math.floor(rng() * 3) * 0.1 };
+            if (t === 'bamboo') d.opt = { h: 100 + Math.floor(rng() * 4) * 8 };
             this.decor.push(d);
             for (let k = -3; k <= 3; k++) taken.add(c + k);
             c += gap[0] + Math.floor(rng() * (gap[1] - gap[0] + 1));
@@ -155,6 +179,19 @@
       this.specials = this.specials0.filter(s => !this.found[s.id]).map(s => ({ ...s, got: false }));
       this.checkpoints = this.checkpoints0.map(c => ({ ...c, active: false }));
       this.spawn = this.startSpawn();
+      this.time = 0;
+      this.platforms = (this.def.platforms || []).map(pd => {
+        const pl = { ...pd, tiles: pd.w, w: pd.w * T, h: 14, x0: pd.c * T, y0: pd.r * T, x: pd.c * T, y: pd.r * T, dx: 0, dy: 0, axis: pd.axis || 'x', phase: pd.phase || 0 };
+        this.placePlatform(pl);
+        pl.dx = pl.dy = 0;
+        return pl;
+      });
+    }
+    placePlatform(pl) {
+      const period = 2 * pl.range * T / pl.speed;
+      const s = (1 - Math.cos(2 * Math.PI * (this.time / period + pl.phase))) / 2;
+      const nx = pl.x0 + (pl.axis === 'x' ? s * pl.range * T : 0), ny = pl.y0 + (pl.axis === 'y' ? s * pl.range * T : 0);
+      pl.dx = nx - pl.x; pl.dy = ny - pl.y; pl.x = nx; pl.y = ny;
     }
     startSpawn() {
       const P = CFG.PLAYER;
@@ -169,6 +206,11 @@
     // inp: {left,right,jumpHeld,jumpPressed}. Επιστρέφει λίστα γεγονότων.
     step(p, inp, dt) {
       const P = CFG.PLAYER, ev = [];
+      // κινούμενες πλατφόρμες: ανανέωση και μεταφορά της παίκτριας
+      this.time += dt;
+      for (const pl of this.platforms) this.placePlatform(pl);
+      if (p.ride) { p.x += p.ride.dx; p.y += p.ride.dy; }
+      p.ride = null;
       const dir = (inp.right ? 1 : 0) - (inp.left ? 1 : 0);
       const ctrl = p.onGround ? 1 : P.airControl;
       if (dir !== 0) {
@@ -210,6 +252,7 @@
       }
       // --- Κατακόρυφη κίνηση
       const wasGround = p.onGround;
+      const y0 = p.y;
       p.y += p.vy * dt;
       p.onGround = false;
       {
@@ -225,6 +268,15 @@
           const ty = Math.floor(p.y / T);
           for (let tx = tx0; tx <= tx1; tx++) if (this.solid(tx, ty)) {
             p.y = (ty + 1) * T; p.vy = 0; ev.push('bump'); break;
+          }
+        }
+      }
+      if (!p.onGround && p.vy >= 0) {
+        for (const pl of this.platforms) {
+          if (p.x + p.w > pl.x + 2 && p.x < pl.x + pl.w - 2 && y0 + p.h <= pl.y + 4 && p.y + p.h >= pl.y) {
+            p.y = pl.y - p.h; p.onGround = true; p.ride = pl;
+            if (p.vy > 220) ev.push('land');
+            p.vy = 0; p.jumping = false; break;
           }
         }
       }
@@ -249,6 +301,7 @@
           ev.push({ type: 'checkpoint', ref: cp });
         }
       }
+      if (this.sensei0 && !this.senseiOpen && p.onGround && p.x + p.w >= this.sensei0.x - 4.5 * T && p.x + p.w < this.sensei0.x) ev.push({ type: 'sensei' });
       if (this.exit && this.hit(p, { x: this.exit.x - 14, y: this.exit.y - 70, w: 28, h: 70 })) ev.push('exit');
       return ev;
     }
