@@ -42,14 +42,14 @@ window.CFG = {
       name: 'Ο Γουίνι',
       popup: 'Βρήκες: Τον Γουίνι!',
       sprite: 'teddy',
-      desc: ''
+      desc: 'Το πρώτο δώρο που μου έκανες: ο Γουίνι'
     },
     photo_1_2: {
       name: 'Η φωτογραφία μας',
       popup: 'Βρήκες: Μια φωτογραφία σας!',
       sprite: 'photo',
       photo: 'special',
-      desc: ''
+      desc: '20 Δεκεμβρίου 2025'
     }
   },
 
@@ -107,6 +107,7 @@ window.CFG = {
     galleryLocked: 'Δεν το βρήκες ακόμα',
     back: 'Πίσω',
     cont: 'Συνέχεια',
+    skip: 'Παράλειψη',
     collageSub: 'Μια ματιά πίσω, πριν συνεχίσουμε...'
   },
 

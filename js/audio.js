@@ -266,8 +266,64 @@
     if (bar % 4 === 3 && s >= 8) noise({ freq: 2000 + (s - 8) * 700, ftype: 'highpass', dur: sd * 1.1, gain: 0.025 + (s - 8) * 0.006, t, dest: d });
   }
 
+  // Ιαπωνικό (1.2): πεντατονική κλίμακα Hirajoshi (La Σι Ντο Μι Φα), κότο, ταΐκο, σακουχάτσι
+  TRACKS.jp = {
+    jp: true, bpm: 96,
+    roots: [45, 45, 41, 40, 45, 45, 41, 40],
+    scale: [69, 71, 72, 76, 77, 81, 83, 84],
+    mel: [[0, 76, 2], [2, 72, 1], [3, 71, 1], [4, 69, 4], [8, 72, 2], [10, 76, 2], [12, 77, 2], [14, 76, 2],
+      [16, 81, 3], [19, 77, 1], [20, 76, 2], [22, 72, 2], [24, 71, 2], [26, 69, 2], [28, 71, 4],
+      [32, 76, 2], [34, 77, 1], [35, 76, 1], [36, 72, 4], [40, 69, 2], [42, 72, 2], [44, 76, 2], [46, 77, 2],
+      [48, 81, 2], [50, 77, 2], [52, 76, 2], [54, 72, 2], [56, 71, 2], [58, 69, 2], [60, 69, 4]],
+    arp: [0, 2, 3, 2, 4, 3, 2, 1]
+  };
+  function pluck(m, sd, gain, t) {
+    tone({ type: 'triangle', f0: hz(m), dur: sd * 2.2, gain, attack: 0.003, release: 0.35, lp: 3200, t, dest: A.musicGain });
+    tone({ type: 'sine', f0: hz(m + 12), dur: sd * 0.9, gain: gain * 0.45, attack: 0.002, release: 0.12, t, dest: A.musicGain });
+  }
+  function scheduleJP(tr, step, t) {
+    const sd = 60 / tr.bpm / 2;
+    const bar = Math.floor(step / 8) % tr.roots.length, s = step % 8, d = A.musicGain;
+    // δράμα (μπάσο) και ταΐκο
+    if (s === 0) {
+      tone({ type: 'sine', f0: hz(tr.roots[bar]), dur: sd * 7.5, gain: 0.15, attack: 0.05, release: 0.5, t, dest: d });
+      tone({ type: 'sine', f0: 120, f1: 45, dur: 0.28, gain: 0.34, t, dest: d });
+      noise({ freq: 300, ftype: 'lowpass', dur: 0.12, gain: 0.08, t, dest: d });
+    }
+    if (s === 4 && bar % 2 === 1) tone({ type: 'sine', f0: 100, f1: 50, dur: 0.18, gain: 0.2, t, dest: d });
+    if (bar % 4 === 3 && s >= 5) tone({ type: 'sine', f0: 105, f1: 48, dur: 0.12, gain: 0.16, t, dest: d });
+    // κότο: αρπίσματα
+    pluck(tr.scale[tr.arp[s]] - 12 + (bar % 2 ? 0 : 0), sd, 0.05, t);
+    // μελωδία (σακουχάτσι: ήπιο σινουσοειδές με λίγο αέρα + κότο)
+    const ms = step % 64;
+    for (const [ss, m, dd] of tr.mel) if (ss === ms) {
+      tone({ type: 'sine', f0: hz(m), f1: hz(m), dur: sd * dd, gain: 0.085, attack: 0.07, release: 0.4, t, lp: 2600, dest: d });
+      noise({ freq: 2500, ftype: 'bandpass', dur: sd * dd * 0.9, gain: 0.012, t, dest: d });
+      pluck(m, sd, 0.045, t);
+    }
+  }
+
+  // Συναισθηματικό (κολλάζ): αργά, μουσικό κουτί + ζεστά pad, Ντο μείζονα
+  TRACKS.tender = {
+    bpm: 60, bell: true, soft: true,
+    bars: [
+      { bass: 48, pad: [60, 64, 67, 72] }, { bass: 43, pad: [59, 62, 67, 71] },
+      { bass: 45, pad: [57, 60, 64, 69] }, { bass: 41, pad: [57, 60, 65, 69] },
+      { bass: 48, pad: [60, 64, 67, 72] }, { bass: 43, pad: [59, 62, 67, 71] },
+      { bass: 41, pad: [57, 60, 65, 69] }, { bass: 43, pad: [59, 62, 67, 71] }
+    ],
+    arp: [0, 1, 2, 3, 2, 1, 2, 1],
+    melody: [
+      [0, 79, 3], [4, 76, 2], [6, 79, 2], [8, 74, 3], [12, 79, 2], [14, 83, 2],
+      [16, 81, 3], [20, 79, 2], [22, 76, 2], [24, 77, 3], [28, 81, 2], [30, 84, 2],
+      [32, 84, 3], [36, 79, 2], [38, 76, 2], [40, 74, 2], [42, 76, 2], [44, 79, 4],
+      [48, 81, 3], [52, 77, 2], [54, 79, 2], [56, 79, 2], [58, 74, 2], [60, 72, 4]
+    ]
+  };
+
   function scheduleStep(tr, step, t) {
     if (tr.tense) return scheduleTense(tr, step, t);
+    if (tr.jp) return scheduleJP(tr, step, t);
     const stepDur = 60 / tr.bpm / 2;
     const bar = Math.floor(step / 8) % tr.bars.length;
     const s8 = step % 8;
@@ -282,13 +338,14 @@
     const an = ch.pad[tr.arp[s8]] + 12;
     tone({ type: 'triangle', f0: hz(an), dur: stepDur * 1.4, gain: 0.055, attack: 0.008, release: 0.25, t, dest: A.musicGain });
     // απαλό "hi-hat"
-    if (s8 % 2 === 1) noise({ freq: 7000, ftype: 'highpass', dur: 0.04, gain: 0.012, t, dest: A.musicGain });
+    if (!tr.soft && s8 % 2 === 1) noise({ freq: 7000, ftype: 'highpass', dur: 0.04, gain: 0.012, t, dest: A.musicGain });
     // μελωδία
     const ms = step % 64;
     for (const [s, m, d] of tr.melody) {
       if (s === ms) {
         tone({ type: 'sine', f0: hz(m), dur: stepDur * d, gain: 0.075, attack: 0.02, release: 0.35, t, dest: A.musicGain });
         tone({ type: 'triangle', f0: hz(m), dur: stepDur * d * 0.8, gain: 0.025, attack: 0.02, release: 0.3, t, lp: 2400, dest: A.musicGain });
+        if (tr.bell) tone({ type: 'sine', f0: hz(m + 12), dur: stepDur * 1.6, gain: 0.03, attack: 0.002, release: 0.6, t, dest: A.musicGain });
       }
     }
   }

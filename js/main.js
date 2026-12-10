@@ -220,14 +220,23 @@
     const b = document.createElement('button');
     b.className = 'cont-btn'; b.textContent = TT.cont;
     el.appendChild(b);
+    const skip = document.createElement('button');
+    skip.className = 'skip-btn'; skip.textContent = TT.skip;
+    el.appendChild(skip);
     el.classList.add('show');
     Boot.game.setPaused(true);
+    GameAudio.playMusic('tender');
     let k = 0, finished = false;
     const iv = setInterval(() => {
       if (k < cards.length) { cards[k++].classList.add('in'); GameAudio.sfx('heart'); }
-      else { clearInterval(iv); setTimeout(() => { finished = true; b.classList.add('in'); }, 1200); }
+      else { clearInterval(iv); setTimeout(() => { finished = true; b.classList.add('in'); skip.style.display = 'none'; }, 1200); }
     }, 1500);
     // πάτημα στο κολλάζ: εμφάνισε όλες τις φωτογραφίες αμέσως
+    skip.onclick = () => {
+      GameAudio.sfx('click'); clearInterval(iv);
+      cards.forEach(c => c.classList.add('in')); k = cards.length;
+      skip.style.display = 'none'; finished = true; b.classList.add('in');
+    };
     col.addEventListener('click', () => { cards.forEach(c => c.classList.add('in')); k = cards.length; });
     b.onclick = () => {
       if (!finished) return;
