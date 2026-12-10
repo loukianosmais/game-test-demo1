@@ -31,7 +31,7 @@ Levels['1.2'] = {
   signStyle: 'wood',
   exitGate: 'shoji',
   auto: { trees: false, bushes: false, details: false },
-  specials: ['sushi_1_2'],
+  specials: ['photo_1_2'],
   sensei: { aside: [4, -2] },
   // Σπαθιά: lanes = από ποια ύψη διαλέγει ΤΥΧΑΙΑ σε κάθε προσπάθεια
   //   low = πήδα, mid = πήδα ή σκύψε, high = ΜΗΝ πηδήξεις (περνά πάνω από το κεφάλι σου)
