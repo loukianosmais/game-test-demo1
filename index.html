@@ -144,6 +144,10 @@
     touch-action: none; pointer-events: auto;
   }
   #touch-controls button.jump { width: calc(var(--btn, 84px) * 1.2); height: calc(var(--btn, 84px) * 1.2); border-color: rgba(255, 150, 200, 0.7); background: rgba(255, 90, 160, 0.22); }
+  #touch-controls button.duck { border-color: rgba(150, 200, 255, 0.7); background: rgba(90, 150, 255, 0.2); align-self: flex-end; }
+  body.portrait.touch #touch-controls .pad.r { flex-direction: column; align-items: flex-end; gap: 12px; }
+  body.portrait.touch #touch-controls button.duck { align-self: flex-end; width: calc(var(--btn, 84px) * 0.9); height: calc(var(--btn, 84px) * 0.9); }
+  #touch-controls button.duck.down { background: rgba(90, 150, 255, 0.55); }
   #touch-controls button.down { background: rgba(255, 255, 255, 0.42); border-color: #fff; }
   #touch-controls button.jump.down { background: rgba(255, 90, 160, 0.6); }
   #touch-controls svg { width: 46%; height: 46%; fill: #fff; opacity: 0.9; pointer-events: none; }
@@ -245,6 +249,7 @@
         <button data-key="right" aria-label="Δεξιά"><svg viewBox="0 0 24 24"><path d="M8 3l10 9-10 9z"/></svg></button>
       </div>
       <div class="pad r">
+        <button class="duck" data-key="duck" aria-label="Σκύψιμο"><svg viewBox="0 0 24 24"><path d="M12 20 3 8h6V3h6v5h6z"/></svg></button>
         <button class="jump" data-key="jump" aria-label="Άλμα"><svg viewBox="0 0 24 24"><path d="M12 4 3 16h6v5h6v-5h6z"/></svg></button>
       </div>
     </div>
