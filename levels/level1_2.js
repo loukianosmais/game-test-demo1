@@ -24,7 +24,7 @@ Levels['1.2'] = {
   level: 'Ο ΠΡΩΤΟΣ ΧΡΟΝΟΣ ΜΑΖΙ',
   theme: 'indoor',
   indoor: true,
-  music: 'day',
+  music: 'jp',
   terrain: 'wood',
   seed: 1208,
   sign: ['CHO CHO SAN', 'ΔΡΟΣΙΑ'],
