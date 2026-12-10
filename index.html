@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="el">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#000000">
+<title>2 Χρόνια Μαζί ❤️</title>
+<style>
+  * {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body, html {
+    width: 100%;
+    height: 100%;
+    background-color: #000;
+    overflow: hidden;
+    font-family: 'Georgia', serif;
+    overscroll-behavior: none;
+    touch-action: none;
+  }
+
+  /* --- LOADING / START SCREEN --- */
+  #intro-screen {
+    position: fixed;
+    inset: 0;
+    background: #000;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    z-index: 100;
+    transition: opacity 1s ease;
+  }
+
+  #intro-screen.fade-out {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  #heart-canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+
+  /* Το κουμπί "Start" απόλυτα κεντραρισμένο στο οπτικό κέντρο της καρδιάς */
+  #start-btn {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    z-index: 10;
+    background: none;
+    border: none;
+    color: #fff;
+    font-family: 'Georgia', 'Times New Roman', serif;
+    font-size: clamp(2.2rem, 5.5vw, 3.4rem);
+    font-weight: normal;
+    letter-spacing: 1px;
+    opacity: 0;
+    pointer-events: none;
+    cursor: pointer;
+    text-shadow:
+      0 0 6px #000,
+      0 0 14px #000,
+      0 0 24px #000,
+      0 0 12px rgba(255, 255, 255, 0.95),
+      0 0 30px rgba(255, 45, 85, 1);
+    transition: opacity 1.4s ease, transform 0.25s ease, text-shadow 0.25s ease;
+    padding: 15px 30px;
+  }
+
+  #start-btn.visible {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  #start-btn.visible:hover {
+    transform: translate(-50%, -50%) scale(1.08);
+    text-shadow:
+      0 0 8px #000,
+      0 0 18px #000,
+      0 0 22px #fff,
+      0 0 40px rgba(255, 60, 100, 1);
+  }
+
+  #start-btn.visible:active {
+    transform: translate(-50%, -50%) scale(0.95);
+  }
+
+  /* ======================================================================
+     ΤΟ ΠΑΙΧΝΙΔΙ (αντικαθιστά το προσωρινό #game-container του intro)
+     ====================================================================== */
+  #game-root {
+    position: fixed;
+    inset: 0;
+    background: #070b27;
+    overflow: hidden;
+    z-index: 1;
+    font-family: 'Press Start 2P', ui-monospace, 'Courier New', monospace;
+    color: #fff;
+  }
+  #stage {
+    position: absolute;
+    left: 0; right: 0; top: 0;
+    display: flex; justify-content: center; align-items: center;
+    background: #070b27;
+  }
+  #game-canvas {
+    display: block;
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+    background: #070b27;
+  }
+
+  /* --- Κουμπί παύσης --- */
+  #pause-btn {
+    position: absolute; top: calc(8px + env(safe-area-inset-top, 0px)); right: calc(8px + env(safe-area-inset-right, 0px));
+    width: 44px; height: 44px; z-index: 6;
+    border: 3px solid #fff; background: rgba(20, 8, 30, 0.55); border-radius: 8px;
+    display: flex; gap: 6px; justify-content: center; align-items: center; cursor: pointer;
+  }
+  #pause-btn i { display: block; width: 6px; height: 18px; background: #fff; }
+  #pause-btn:active { background: rgba(255, 80, 140, 0.6); }
+
+  /* --- Touch controls --- */
+  #touch-controls { position: absolute; left: 0; right: 0; bottom: 0; z-index: 5; display: none; touch-action: none; pointer-events: none; }
+  body.touch #touch-controls { display: block; }
+  #touch-controls .pad { position: absolute; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); display: flex; gap: 14px; pointer-events: auto; touch-action: none; }
+  #touch-controls .pad.l { left: calc(16px + env(safe-area-inset-left, 0px)); }
+  #touch-controls .pad.r { right: calc(16px + env(safe-area-inset-right, 0px)); }
+  #touch-controls button {
+    width: var(--btn, 84px); height: var(--btn, 84px); border-radius: 50%;
+    border: 4px solid rgba(255, 255, 255, 0.55);
+    background: rgba(255, 255, 255, 0.16);
+    display: flex; align-items: center; justify-content: center;
+    touch-action: none; pointer-events: auto;
+  }
+  #touch-controls button.jump { width: calc(var(--btn, 84px) * 1.2); height: calc(var(--btn, 84px) * 1.2); border-color: rgba(255, 150, 200, 0.7); background: rgba(255, 90, 160, 0.22); }
+  #touch-controls button.down { background: rgba(255, 255, 255, 0.42); border-color: #fff; }
+  #touch-controls button.jump.down { background: rgba(255, 90, 160, 0.6); }
+  #touch-controls svg { width: 46%; height: 46%; fill: #fff; opacity: 0.9; pointer-events: none; }
+  body.portrait.touch #touch-controls { top: var(--stageH, auto); background: #1f130c; box-shadow: 0 -4px 0 #0d0805; pointer-events: none; }
+  body.portrait.touch #touch-controls .pad { bottom: calc(24px + env(safe-area-inset-bottom, 0px)); }
+
+  /* --- Μηνύματα / ειδοποιήσεις --- */
+  #toast {
+    position: absolute; left: 50%; top: 18%; transform: translate(-50%, -10px); z-index: 7;
+    background: rgba(20, 6, 30, 0.88); border: 3px solid #fff; border-radius: 6px;
+    padding: 12px 16px; display: flex; align-items: center; gap: 12px;
+    box-shadow: 0 0 0 3px #ff4f8b; max-width: 92vw;
+    font-size: clamp(9px, 2.6vw, 13px); line-height: 1.6; text-align: left;
+    opacity: 0; pointer-events: none; transition: opacity 0.3s ease, transform 0.3s ease;
+  }
+  #toast.show { opacity: 1; transform: translate(-50%, 0); }
+  #toast canvas { image-rendering: pixelated; width: 60px; height: 68px; flex: none; }
+
+  #message {
+    position: absolute; inset: 0; z-index: 8; display: none; align-items: center; justify-content: center;
+    background: rgba(0, 0, 0, 0.55); text-align: center; padding: 24px; line-height: 1.8;
+    font-size: clamp(11px, 3.4vw, 18px); pointer-events: none;
+  }
+  #message.show { display: flex; }
+
+  #rotate-hint {
+    position: absolute; left: 50%; top: calc(64px + env(safe-area-inset-top, 0px)); transform: translateX(-50%); z-index: 9; display: none;
+    background: rgba(20, 6, 30, 0.85); border: 2px solid #fff; border-radius: 6px; padding: 8px 12px;
+    font-size: 8px; line-height: 1.6; text-align: center; width: max-content; max-width: 90vw;
+  }
+  #rotate-hint.show { display: block; }
+
+  /* --- Μενού παύσης --- */
+  #pause-menu {
+    position: absolute; inset: 0; z-index: 20; display: none; align-items: center; justify-content: center;
+    background: rgba(5, 2, 12, 0.72); touch-action: auto;
+  }
+  #pause-menu.show { display: flex; }
+  #pause-menu .card {
+    width: min(92vw, 420px); background: #1a0a26; border: 4px solid #fff; border-radius: 6px; padding: 20px 18px;
+    box-shadow: 0 0 0 4px #ff4f8b, 0 10px 0 4px rgba(0, 0, 0, 0.4);
+    display: flex; flex-direction: column; gap: 14px; max-height: 94vh; overflow: auto;
+  }
+  #pause-menu h2 { font-size: clamp(14px, 4vw, 20px); text-align: center; color: #ffd0e2; margin-bottom: 4px; font-weight: normal; }
+  #pause-menu label { display: flex; flex-direction: column; gap: 8px; font-size: clamp(9px, 2.6vw, 12px); }
+  #pause-menu input[type=range] { width: 100%; height: 28px; accent-color: #ff4f8b; touch-action: pan-x; }
+  #pause-menu button.mbtn {
+    font: inherit; font-size: clamp(9px, 2.7vw, 12px); color: #fff; background: #3a1550; border: 3px solid #fff; border-radius: 6px;
+    padding: 14px 10px; cursor: pointer; line-height: 1.5;
+  }
+  #pause-menu button.mbtn.primary { background: #c2185b; }
+  #pause-menu button.mbtn:active { transform: translateY(2px); filter: brightness(1.25); }
+  #pause-menu .note { font-size: 7px; line-height: 1.8; color: #b7a3c8; text-align: center; }
+  #confirm { display: none; flex-direction: column; gap: 10px; font-size: 9px; line-height: 1.7; text-align: center; }
+  #confirm.show { display: flex; }
+  #confirm .row { display: flex; gap: 10px; }
+  #confirm .row button { flex: 1; }
+
+  /* --- Οθόνη μετάβασης --- */
+  #interlude {
+    position: absolute; inset: 0; z-index: 30; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
+    background: #000; text-align: center; padding: 24px; line-height: 1.9; font-size: clamp(11px, 3.4vw, 18px);
+  }
+  #interlude.show { display: flex; }
+  #interlude .big { font-size: clamp(14px, 4.6vw, 26px); color: #ffd0e2; }
+  #interlude .sub { color: #b7a3c8; font-size: clamp(9px, 2.6vw, 13px); }
+  #interlude button { font: inherit; font-size: clamp(9px, 2.7vw, 12px); color: #fff; background: #c2185b; border: 3px solid #fff; border-radius: 6px; padding: 14px 18px; cursor: pointer; }
+</style>
+</head>
+<body>
+
+  <!-- 1. INTRO / HEART LOADING SCREEN -->
+  <div id="intro-screen">
+    <canvas id="heart-canvas"></canvas>
+    <button id="start-btn">Start</button>
+  </div>
+
+  <!-- 2. ΤΟ ΠΑΙΧΝΙΔΙ -->
+  <div id="game-root">
+    <div id="stage"><canvas id="game-canvas"></canvas></div>
+
+    <button id="pause-btn" aria-label="Παύση"><i></i><i></i></button>
+
+    <div id="toast"><canvas id="toast-icon" width="30" height="34"></canvas><div id="toast-text"></div></div>
+    <div id="message"><div id="message-text"></div></div>
+    <div id="rotate-hint"></div>
+
+    <div id="touch-controls">
+      <div class="pad l">
+        <button data-key="left" aria-label="Αριστερά"><svg viewBox="0 0 24 24"><path d="M16 3 6 12l10 9z"/></svg></button>
+        <button data-key="right" aria-label="Δεξιά"><svg viewBox="0 0 24 24"><path d="M8 3l10 9-10 9z"/></svg></button>
+      </div>
+      <div class="pad r">
+        <button class="jump" data-key="jump" aria-label="Άλμα"><svg viewBox="0 0 24 24"><path d="M12 4 3 16h6v5h6v-5h6z"/></svg></button>
+      </div>
+    </div>
+
+    <div id="pause-menu">
+      <div class="card">
+        <h2 id="pm-title">Παύση</h2>
+        <label><span id="pm-music">Μουσική</span><input id="vol-music" type="range" min="0" max="100" step="5"></label>
+        <label><span id="pm-sfx">Εφέ</span><input id="vol-sfx" type="range" min="0" max="100" step="5"></label>
+        <button class="mbtn primary" id="btn-resume">Συνέχεια</button>
+        <button class="mbtn" id="btn-restart">Επανεκκίνηση ημιεπιπέδου</button>
+        <button class="mbtn" id="btn-new">Νέο παιχνίδι</button>
+        <div id="confirm">
+          <div id="confirm-text"></div>
+          <div class="row"><button class="mbtn primary" id="confirm-yes">Ναι</button><button class="mbtn" id="confirm-no">Όχι</button></div>
+        </div>
+        <div class="note">Στο iPhone: αν δεν ακούς ήχο, κλείσε τον διακόπτη σίγασης (στο πλάι του κινητού) και ανέβασε την ένταση.</div>
+      </div>
+    </div>
+
+    <div id="interlude"></div>
+  </div>
+
+<script>
+  /* ================= INTRO (ο δικός σου κώδικας, αμετάβλητος εκτός από 2 μικρές προσθήκες που σημειώνονται) ================= */
+  const canvas = document.getElementById('heart-canvas');
+  const ctx = canvas.getContext('2d');
+  const startBtn = document.getElementById('start-btn');
+  const introScreen = document.getElementById('intro-screen');
+
+  let width, height, cx, cy, heartScale;
+  let particles = [];
+  let animationStartTime = null;
+  let startShown = false;
+  let introRunning = true; // [προσθήκη] σταματά το animation όταν κρυφτεί το intro, ώστε να μη φορτώνει τον επεξεργαστή
+
+  const colors = [
+    '#ff0a37', '#ff2a55', '#ff4d6d', '#ff758f',
+    '#ff9eb5', '#ffffff', '#e01e37', '#c9184a'
+  ];
+
+  // Παραμετρική εξίσωση καρδιάς με ακριβές γεωμετρικό κεντράρισμα (bounding box από -17 έως +17)
+  // Ανώτατο σημείο (λοβοί): y = -11.9 | Κατώτατο σημείο (μύτη): y = +17.0 -> Μέσο ύψους: +2.55
+  // Αφαιρώντας το 2.55, η καρδιά έρχεται ΑΚΡΙΒΩΣ στο κέντρο της οθόνης (cx, cy)!
+  function getHeartPoint(t, r) {
+    const hx = 16 * Math.pow(Math.sin(t), 3);
+    const hy = -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)) - 2.55;
+    return {
+      x: hx * heartScale * r,
+      y: hy * heartScale * r
+    };
+  }
+
+  function resize() {
+    width = canvas.width = window.innerWidth;
+    height = canvas.height = window.innerHeight;
+    cx = width / 2;
+    cy = height / 2;
+    // Προσαρμογή μεγέθους ώστε να χωράει τέλεια τόσο σε κάθετη (κινητό) όσο και σε οριζόντια (PC) οθόνη
+    heartScale = Math.min(width / 38, height / 36);
+  }
+  window.addEventListener('resize', () => {
+    resize();
+    generateCrispHeart();
+  });
+  resize();
+
+  function generateCrispHeart() {
+    particles = [];
+
+    // 1. ΠΥΚΝΟ, ΕΥΔΙΑΚΡΙΤΟ ΠΕΡΙΓΡΑΜΜΑ (Contour) ώστε το σχήμα της καρδιάς (οι 2 λοβοί πάνω & η μύτη κάτω) να ξεχωρίζουν πεντακάθαρα
+    const outlineCount = 260;
+    for (let i = 0; i < outlineCount; i++) {
+      const t = (i / outlineCount) * Math.PI * 2;
+      // Δύο πολύ κοντινά εξωτερικά στρώματα (r = 0.96 και r = 1.0) για τέλειο, καθαρό περίγραμμα
+      const r = (i % 2 === 0) ? 1.0 : 0.94;
+      const pt = getHeartPoint(t, r);
+
+      particles.push({
+        x: 0,
+        y: 0,
+        targetX: pt.x,
+        targetY: pt.y,
+        color: i % 5 === 0 ? '#ff8fa3' : '#ff1e42',
+        fontSize: 9,
+        delay: Math.random() * 0.55,
+        speed: 0.055 + Math.random() * 0.03,
+        alpha: 0
+      });
+    }
+
+    // 2. ΟΜΟΙΟΜΟΡΦΟ ΓΕΜΙΣΜΑ ΕΣΩΤΕΡΙΚΟΥ με πολικές ακτίνες (concentric heart rings)
+    // Έτσι διατηρείται το σχήμα της καρδιάς σε κάθε στρώμα και δεν ξεφεύγουν γράμματα έξω από το περίγραμμα!
+    const rings = 18;
+    for (let ring = 1; ring < rings; ring++) {
+      const r = ring / rings; // από 0.05 έως 0.94
+      const pointsInRing = Math.max(8, Math.floor(outlineCount * r * 0.85));
+
+      for (let j = 0; j < pointsInRing; j++) {
+        const t = ((j + (ring % 2) * 0.5) / pointsInRing) * Math.PI * 2;
+        const jitterR = r + (Math.random() - 0.5) * 0.035;
+        const clampedR = Math.max(0.02, Math.min(0.95, jitterR));
+        const pt = getHeartPoint(t, clampedR);
+
+        particles.push({
+          x: 0,
+          y: 0,
+          targetX: pt.x,
+          targetY: pt.y,
+          color: colors[Math.floor(Math.random() * colors.length)],
+          fontSize: Math.floor(Math.random() * 3) + 9, // 9px - 11px
+          delay: Math.random() * 0.65,
+          speed: 0.05 + Math.random() * 0.035,
+          alpha: 0
+        });
+      }
+    }
+  }
+
+  function animate(timestamp) {
+    if (!introRunning) return; // [προσθήκη]
+    if (!animationStartTime) animationStartTime = timestamp;
+    const elapsed = (timestamp - animationStartTime) / 1000;
+
+    ctx.clearRect(0, 0, width, height);
+
+    // Μόλις σχηματιστεί η καρδιά (~1.4s), εμφανίζεται ομαλά (fade in) το "Start"
+    if (elapsed >= 1.4 && !startShown) {
+      startShown = true;
+      startBtn.classList.add('visible');
+    }
+
+    // Εφέ παλμού (heartbeat)
+    let beatScale = 1;
+    if (elapsed > 1.3) {
+      const beatTime = (elapsed - 1.3) * 5.2;
+      beatScale = 1 + Math.pow(Math.sin(beatTime), 4) * 0.06;
+    }
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    particles.forEach(p => {
+      if (elapsed > p.delay) {
+        p.x += (p.targetX - p.x) * p.speed;
+        p.y += (p.targetY - p.y) * p.speed;
+        if (p.alpha < 1) p.alpha = Math.min(1, p.alpha + 0.045);
+
+        ctx.save();
+        ctx.globalAlpha = p.alpha;
+        ctx.font = `bold ${p.fontSize}px Arial, sans-serif`;
+        ctx.fillStyle = p.color;
+
+        if (p.color === '#ffffff' || p.color === '#ff9eb5') {
+          ctx.shadowColor = '#ff2a55';
+          ctx.shadowBlur = 5;
+        }
+
+        const drawX = cx + p.x * beatScale;
+        const drawY = cy + p.y * beatScale;
+        ctx.fillText('I love you', drawX, drawY);
+        ctx.restore();
+      }
+    });
+
+    requestAnimationFrame(animate);
+  }
+
+  window.addEventListener('DOMContentLoaded', () => {
+    generateCrispHeart();
+    requestAnimationFrame(animate);
+  });
+
+  startBtn.addEventListener('click', () => {
+    introScreen.classList.add('fade-out');
+    // [προσθήκη] ξεκλειδώνει τον ήχο και ξεκινά το παιχνίδι ΠΙΣΩ από το intro (κάτω από το fade-out)
+    if (window.Boot) Boot.onStart();
+    setTimeout(() => {
+      introScreen.style.display = 'none';
+      introRunning = false; // [προσθήκη]
+      // Εδώ ξεκινάει το 2D Mario-style game! (το παιχνίδι τρέχει ήδη πίσω από το intro, δες js/main.js)
+    }, 1000);
+  });
+</script>
+
+<!-- ΠΑΙΧΝΙΔΙ: ο κώδικας είναι χωρισμένος σε αρχεία (js/ και levels/) -->
+<script src="js/config.js"></script>
+<script src="js/util.js"></script>
+<script src="js/font.js"></script>
+<script src="js/sprites.js"></script>
+<script src="js/backdrop.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/input.js"></script>
+<script src="js/save.js"></script>
+<script src="js/world.js"></script>
+<script src="js/game.js"></script>
+<script src="levels/level1_1.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
