@@ -104,6 +104,10 @@
     $('pause-btn').addEventListener('click', e => { e.stopPropagation(); GameAudio.sfx('click'); openPause(); });
     $('pause-btn').addEventListener('pointerdown', e => e.stopPropagation());
     $('btn-resume').addEventListener('click', () => { GameAudio.sfx('click'); closePause(); });
+    $('btn-gallery').textContent = T_.gallery;
+    $('btn-gallery').addEventListener('click', () => { GameAudio.sfx('click'); openGallery(); });
+    $('g-back').addEventListener('click', () => { GameAudio.sfx('click'); if ($('g-view').classList.contains('show')) showGrid(); else $('gallery').classList.remove('show'); });
+    $('gallery').addEventListener('pointerdown', e => e.stopPropagation());
     $('btn-restart').addEventListener('click', () => { closePause(); Boot.game.restart(false); });
     $('btn-new').addEventListener('click', () => $('confirm').classList.add('show'));
     $('confirm-no').addEventListener('click', () => $('confirm').classList.remove('show'));
@@ -119,6 +123,51 @@
     $('vol-music').addEventListener('change', () => Save.write());
     // να μη "διαρρέουν" τα touch/click του μενού προς το παιχνίδι
     $('pause-menu').addEventListener('pointerdown', e => e.stopPropagation());
+  }
+
+  // ------------------------------------------------------------ Συλλογή ----
+  function itemCanvas(id) {
+    const it = CFG.ITEMS[id], spr = Sprites.items[id];
+    const c = document.createElement('canvas');
+    if (it.photo && window.PhotoImgs && PhotoImgs[it.photo]) {
+      const im = PhotoImgs[it.photo];
+      c.width = 64; c.height = 80;
+      const draw = () => { const x = c.getContext('2d'); x.imageSmoothingEnabled = false; x.drawImage(im, 0, 0, 64, 80); };
+      if (im.complete && im.naturalWidth) draw(); else im.addEventListener('load', draw);
+    } else if (spr) {
+      c.width = spr.c.width; c.height = spr.c.height;
+      c.getContext('2d').drawImage(spr.c, 0, 0);
+    }
+    return c;
+  }
+  function showGrid() {
+    $('g-view').classList.remove('show'); $('g-grid').style.display = 'grid';
+    $('g-back').textContent = CFG.TEXT.back;
+  }
+  function openGallery() {
+    $('g-title').textContent = CFG.TEXT.galleryTitle;
+    const grid = $('g-grid'); grid.innerHTML = '';
+    for (const id in CFG.ITEMS) {
+      const b = document.createElement('button');
+      if (Save.data.found[id]) {
+        b.appendChild(itemCanvas(id));
+        b.onclick = () => {
+          GameAudio.sfx('click');
+          const it = CFG.ITEMS[id], big = $('g-canvas'), src = itemCanvas(id);
+          const sx = Math.max(1, Math.floor(300 / Math.max(src.width, src.height)));
+          big.width = src.width; big.height = src.height;
+          big.style.imageRendering = 'pixelated';
+          const redraw = () => { const x = big.getContext('2d'); x.imageSmoothingEnabled = false; x.clearRect(0, 0, big.width, big.height); x.drawImage(src, 0, 0); };
+          redraw(); setTimeout(redraw, 120);
+          $('g-name').textContent = it.name;
+          $('g-desc').textContent = it.desc || '';
+          grid.style.display = 'none'; $('g-view').classList.add('show');
+        };
+      } else { b.className = 'locked'; b.textContent = '?'; b.title = CFG.TEXT.galleryLocked; }
+      grid.appendChild(b);
+    }
+    showGrid();
+    $('gallery').classList.add('show');
   }
 
   // ---------------------------------------------------- Ροή ημιεπιπέδων ----
@@ -140,51 +189,71 @@
     const n = CFG.SEQUENCE[CFG.SEQUENCE.indexOf(id) + 1];
     return !!(n && Levels[n]);
   }
-  // Οθόνη φόρτωσης Επίπεδο 1 -> Επίπεδο 2 (1ος χρόνος -> 2ος χρόνος).
-  // Το Επίπεδο 2 δεν υπάρχει ακόμα: στο τέλος εμφανίζεται «Σύντομα...».
+  // Οθόνη μετάβασης Επίπεδο 1 -> Επίπεδο 2: κολλάζ φωτογραφιών (pixel art) που
+  // εμφανίζονται μία-μία με fade in, και μετά κουμπί «Συνέχεια».
+  // Το Επίπεδο 2 δεν υπάρχει ακόμα: το «Συνέχεια» δείχνει «Σύντομα...».
   function showLoading() {
     const el = $('interlude'), TT = CFG.TEXT;
     el.innerHTML = '';
     el.style.background = 'linear-gradient(#12040f, #3b0a24)';
+    el.style.gap = '12px';
     const mk = (cls, txt) => { const d = document.createElement('div'); if (cls) d.className = cls; d.textContent = txt; return d; };
     const years = document.createElement('div');
     years.style.cssText = 'display:flex;gap:14px;align-items:center;font-size:clamp(11px,3.6vw,18px);color:#ff80b8';
     years.innerHTML = '<span style="color:#fff">1</span><span>&#9829;</span><span style="color:#ffd0e2;opacity:.5">2</span>';
     el.appendChild(years);
     el.appendChild(mk('big', TT.loadingTitle));
-    const sub = mk('sub', TT.loadingSub);
-    el.appendChild(sub);
-    const bar = document.createElement('div');
-    bar.style.cssText = 'width:min(70vw,360px);height:18px;border:3px solid #fff;padding:2px;box-sizing:border-box';
-    const fill = document.createElement('div');
-    fill.style.cssText = 'height:100%;width:0%;background:repeating-linear-gradient(90deg,#ff4f82 0 8px,#c2185b 8px 10px)';
-    bar.appendChild(fill);
-    el.appendChild(bar);
+    el.appendChild(mk('sub', TT.collageSub));
+    const col = document.createElement('div'); col.id = 'collage';
+    const rots = [-4, 3, -2, 5, -5, 2, -3];
+    const order = [0, 1, 2, 3, 4, 5, 6];
+    const cards = [];
+    (window.PhotoImgs ? PhotoImgs.collage : []).forEach((im, i) => {
+      const d = document.createElement('div'); d.className = 'polaroid';
+      d.style.setProperty('--r', rots[i % rots.length] + 'deg');
+      const c = document.createElement('canvas'); c.width = 64; c.height = 80;
+      const draw = () => { const x = c.getContext('2d'); x.imageSmoothingEnabled = false; x.drawImage(im, 0, 0, 64, 80); };
+      if (im.complete && im.naturalWidth) draw(); else im.addEventListener('load', draw);
+      d.appendChild(c); col.appendChild(d); cards.push(d);
+    });
+    el.appendChild(col);
+    const b = document.createElement('button');
+    b.className = 'cont-btn'; b.textContent = TT.cont;
+    el.appendChild(b);
     el.classList.add('show');
     Boot.game.setPaused(true);
-    let pct = 0;
+    let k = 0, finished = false;
     const iv = setInterval(() => {
-      pct = Math.min(100, pct + 2 + Math.random() * 3);
-      fill.style.width = Math.floor(pct / 5) * 5 + '%';
-      if (pct >= 100) {
-        clearInterval(iv);
-        setTimeout(() => {
-          el.innerHTML = '';
-          el.appendChild(mk('big', TT.soonTitle));
-          el.appendChild(mk('sub', TT.soonSub));
-          const b = document.createElement('button');
-          b.textContent = TT.replay;
-          b.onclick = () => {
-            el.classList.remove('show'); el.style.background = '#000';
-            Save.data.half = CFG.SEQUENCE[0]; Save.write();
-            Boot.game.loadHalf(CFG.SEQUENCE[0], Save.data);
-            GameAudio.playMusic(Boot.game.def.music);
-            Boot.game.setPaused(false);
-          };
-          el.appendChild(b);
-        }, 500);
+      if (k < cards.length) { cards[k++].classList.add('in'); GameAudio.sfx('heart'); }
+      else { clearInterval(iv); setTimeout(() => { finished = true; b.classList.add('in'); }, 1200); }
+    }, 1500);
+    // πάτημα στο κολλάζ: εμφάνισε όλες τις φωτογραφίες αμέσως
+    col.addEventListener('click', () => { cards.forEach(c => c.classList.add('in')); k = cards.length; });
+    b.onclick = () => {
+      if (!finished) return;
+      clearInterval(iv);
+      el.style.gap = '18px';
+      el.innerHTML = '';
+      if (hasNext('1.2')) {
+        el.classList.remove('show'); el.style.background = '#000';
+        Boot.game.loadHalf(Save.data.half, Save.data, { cross: true });
+        GameAudio.playMusic(Boot.game.def.music);
+        Boot.game.setPaused(false);
+        return;
       }
-    }, 120);
+      el.appendChild(mk('big', TT.soonTitle));
+      el.appendChild(mk('sub', TT.soonSub));
+      const r = document.createElement('button');
+      r.textContent = TT.replay;
+      r.onclick = () => {
+        el.classList.remove('show'); el.style.background = '#000';
+        Save.data.half = CFG.SEQUENCE[0]; Save.write();
+        Boot.game.loadHalf(CFG.SEQUENCE[0], Save.data);
+        GameAudio.playMusic(Boot.game.def.music);
+        Boot.game.setPaused(false);
+      };
+      el.appendChild(r);
+    };
   }
   // (παλιά προσωρινή οθόνη, κρατιέται για χρήση αργότερα)
   function showInterlude(next) {

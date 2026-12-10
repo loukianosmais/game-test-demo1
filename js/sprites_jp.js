@@ -330,6 +330,27 @@
     return { c: p.commit(), ax: p.w / 2, ay: p.h / 2 };
   };
 
+  // ------------------------------------- Φωτογραφία (polaroid, special) ------
+  S.photo = function () {
+    const w = 30, h = 36, c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    const x = c.getContext('2d'); x.imageSmoothingEnabled = false;
+    const frame = () => {
+      x.clearRect(0, 0, w, h);
+      x.fillStyle = '#2a1210'; x.fillRect(0, 0, w, h);
+      x.fillStyle = '#fff6ee'; x.fillRect(1, 1, w - 2, h - 2);
+      x.fillStyle = '#d9c2b6'; x.fillRect(1, h - 2, w - 2, 1); x.fillRect(w - 2, 1, 1, h - 2);
+      x.fillStyle = '#2a1210'; x.fillRect(3, 3, 24, 25);
+      x.fillStyle = '#ff2f6f';  // καρδούλα στο κάτω μέρος
+      for (const [px, py] of [[12, 30], [13, 30], [16, 30], [17, 30], [12, 31], [13, 31], [14, 31], [15, 31], [16, 31], [17, 31], [13, 32], [14, 32], [15, 32], [16, 32], [14, 33], [15, 33]]) x.fillRect(px, py, 1, 1);
+    };
+    frame();
+    const img = window.PhotoImgs && window.PhotoImgs.special;
+    const paint = () => { x.drawImage(img, 4, 4, 22, 23); };
+    if (img) { if (img.complete && img.naturalWidth) paint(); else img.addEventListener('load', paint); }
+    return { c, ax: w / 2, ay: h / 2 };
+  };
+
   // ---------------------------------------------------- Ξύλινο πάτωμα -------
   S.terrainTileWood = function (tx, ty, nb, depth) {
     const T = 32, p = new Pix(T, T), W = PAL.wood;
