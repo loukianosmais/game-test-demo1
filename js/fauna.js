@@ -28,28 +28,30 @@
       if (c < 1 || c >= w.W - 1) return true;
       const r = this.top(c);
       if (r >= w.H) return true;                      // λάκκος
-      if (r < rFrom - 2 || r > rFrom + 3) return true; // πολύ ψηλό ή πολύ χαμηλό
-      const above = w.grid[r - 1] && w.grid[r - 1][c];
-      return above === 'f' || above === '^' || above === 'C';
+      if (r < rFrom - 1 || r > rFrom + 1) return true; // δεν ανεβαίνει σε σκεπές ούτε πηδά κάτω
+      return this.hazard(c, r);
+    }
+    hazard(c, r) {
+      if (r == null) r = this.top(c);
+      const above = this.w.grid[r - 1] && this.w.grid[r - 1][c];
+      return above === 'f' || above === '^' || above === 'C' || above === 'X';
     }
     update(dt, p) {
       const px = p.x + p.w / 2, py = p.y + p.h;
       for (const k of this.list) {
         k.t += dt;
         const dx = k.x - px, near = Math.abs(dx) < 4.2 * T && Math.abs(k.y - py) < 3.2 * T;
-        if (near && k.st !== 'run') { k.st = 'run'; k.dir = dx >= 0 ? 1 : -1; k.t = 0; k.tgt = null; }
+        if (near && k.st !== 'run') { k.st = 'run'; k.dir = dx >= 0 ? 1 : -1; k.t = 0; k.turns = 0; }
         if (k.st === 'run') {
-          k.x += k.dir * 175 * dt;
-          const c = Math.floor(k.x / T), rr = Math.round(k.ty / T);
-          if (this.blocked(c + k.dir * 0, rr)) { k.x -= k.dir * 175 * dt; this.settle(k); }
-          else { const r2 = this.top(c); k.ty = r2 * T; }
+          const rr = Math.round(k.ty / T), ahead = Math.floor((k.x + k.dir * 18) / T);
+          if (this.blocked(ahead, rr)) { k.dir = -k.dir; k.turns = (k.turns || 0) + 1; if (k.turns > 2) this.settle(k); }
+          else { k.x += k.dir * 175 * dt; k.ty = this.top(Math.floor(k.x / T)) * T; }
           // σταματά όταν απομακρυνθεί αρκετά
           if (Math.abs(k.x - px) > 8.5 * T || (k.t > 3.2)) this.settle(k);
         } else if (k.st === 'walk') {
-          k.x += k.dir * 38 * dt;
-          const c = Math.floor((k.x + k.dir * 8) / T), rr = Math.round(k.ty / T);
-          if (this.blocked(c, rr)) { k.x -= k.dir * 38 * dt; this.settle(k); }
-          else k.ty = this.top(Math.floor(k.x / T)) * T;
+          const c = Math.floor((k.x + k.dir * 18) / T), rr = Math.round(k.ty / T);
+          if (this.blocked(c, rr)) this.settle(k);
+          else { k.x += k.dir * 38 * dt; k.ty = this.top(Math.floor(k.x / T)) * T; }
           if (k.t > k.walkT) this.settle(k);
         } else if (k.st === 'sit' || k.st === 'sleep') {
           if (k.t > k.nextT || k.nextT == null) {
@@ -66,6 +68,9 @@
       }
     }
     settle(k) {
+      // ποτέ πάνω σε εμπόδιο: σπρώξ' την στο κέντρο ασφαλούς στήλης
+      let c = Math.floor(k.x / T);
+      if (this.hazard(c)) { for (const d of [-1, 1, -2, 2]) if (!this.hazard(c + d) && this.top(c + d) < this.w.H) { c += d; break; } k.x = c * T + T / 2; }
       k.st = Math.random() < 0.7 ? 'sit' : 'sleep'; k.t = 0; k.nextT = 3 + Math.random() * 4;
       k.ty = this.top(Math.floor(k.x / T)) * T;
     }

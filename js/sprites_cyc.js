@@ -130,7 +130,7 @@
     // κλαδιά που ανεβαίνουν στον τοίχο
     p.rect(24, 54, 3, 24, WOOD[1]); p.rect(24, 54, 1, 24, WOOD[2]);
     const blobs = [];
-    for (let i = 0; i < 26; i++) { const t = i / 25; blobs.push([26 + (rng() - 0.5) * 38 * (0.35 + 0.65 * Math.sin(t * 3.1)), 62 - t * 56 + (rng() - 0.5) * 8, 4.5 + rng() * 4.5]); }
+    for (let i = 0; i < 26; i++) { const t = i / 25, r = 4.5 + rng() * 4.5, lim = 26 - r - 3; blobs.push([26 + Math.max(-lim, Math.min(lim, (rng() - 0.5) * 38 * (0.35 + 0.65 * Math.sin(t * 3.1)))), Math.max(r + 2, 62 - t * 56 + (rng() - 0.5) * 8), r]); }
     for (const [cx, cy, r] of blobs) p.ellipse(cx, cy, r, r * 0.85, 0, (x, y, u, v) => (v < -0.3 && u < 0.2) ? LEAF[3] : v > 0.4 ? LEAF[0] : U.hash(x, y, 8) < 0.25 ? LEAF[2] : LEAF[1]);
     for (let i = 0; i < 46; i++) {
       const b = blobs[(rng() * blobs.length) | 0], x = b[0] + (rng() - 0.5) * b[2] * 2, y = b[1] + (rng() - 0.5) * b[2] * 1.6;
@@ -282,7 +282,7 @@
     }
     const L = R(['#445a40', '#6a8a5c', '#93b384', '#c3d9b0']);
     const clumps = [];
-    for (let i = 0; i < 12; i++) clumps.push([cx + (rng() - 0.5) * w * 0.8, h * 0.28 + (rng() - 0.3) * h * 0.3, (8 + rng() * 9) * sc]);
+    for (let i = 0; i < 12; i++) { const r = (8 + rng() * 9) * sc, lim = w / 2 - r * 1.05 - 2; clumps.push([cx + (rng() * 2 - 1) * lim, Math.max(r * 0.75 + 2, h * 0.28 + (rng() - 0.3) * h * 0.3), r]); }
     for (const [x, y, r] of clumps) p.ellipse(x, y, r, r * 0.72, 0, (xx, yy, u, v) => v < -0.35 && u < 0.3 ? L[3] : v > 0.4 ? L[0] : U.hash(xx, yy, 6) < 0.3 ? L[2] : L[1]);
     for (const [x, y, r] of clumps) for (let k = 0; k < 6; k++) p.set(Math.round(x + (rng() - 0.5) * r * 1.6), Math.round(y + (rng() - 0.5) * r), L[3]);
     p.outline(c32('#1f2a1d'));
