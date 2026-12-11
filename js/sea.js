@@ -146,6 +146,44 @@
     }
   };
 
+  // -------------------------- Τέλος: ανεβαίνει στο καΐκι και σαλπάρει -------
+  G.startSail = function () {
+    const p = this.p, ex = this.world.exit;
+    const boat = this.world.decor.find(d => d.t === 'kaiki');
+    if (!boat) return null;
+    if (this.swords) this.swords.clear();
+    return { t: 0, x0: p.x, y0: p.y, boat, bx0: boat.x, deckX: ex.x + 22 - p.w / 2, deckY: this.world.water.y - 13, faded: false, v: 0 };
+  };
+  G.stepSail = function (dt) {
+    const s = this.sail, p = this.p;
+    s.t += dt;
+    if (s.t < 0.8) {                       // σκαρφαλώνει στο κατάστρωμα (μικρό τόξο)
+      const u = s.t / 0.8, e = u * u * (3 - 2 * u);
+      if (p.swim && u > 0.35) {            // βγαίνει από το νερό: όρθια
+        p.swim = false; p.h = CFG.PLAYER.hitH; GameAudio.setUnder(false); GameAudio.sfx('splash');
+        this.splash && this.particles.push({ x: p.x + p.w / 2, y: this.world.water.y, vx: 0, vy: -60, g: 300, t: 0, life: 0.4, s: 2, c: '#e6f6ff' });
+      }
+      const ty = s.deckY - (p.swim ? 0 : CFG.PLAYER.hitH - CFG.SWIM.h);
+      p.x = s.x0 + (s.deckX - s.x0) * e;
+      p.y = s.y0 + (s.deckY - CFG.PLAYER.hitH + 2 - s.y0) * e - Math.sin(Math.PI * u) * 40;
+      p.facing = 1; p.vx = 0; p.vy = 0; p.onGround = u > 0.95;
+    } else {                               // το καΐκι σαλπάρει προς τα δεξιά
+      if (p.swim) { p.swim = false; p.h = CFG.PLAYER.hitH; }
+      s.v = Math.min(80, s.v + 55 * dt);
+      const d = s.v * dt;
+      s.boat.x += d; p.x += d; p.y = s.deckY - CFG.PLAYER.hitH + 2; p.onGround = true; p.vx = 0; p.facing = 1;
+      s.boat.sink = 2 + Math.round(Math.sin(s.t * 3) * 1.5);
+      if (Math.random() < 0.6) this.particles.push({ x: s.boat.x - 58 + Math.random() * 6, y: this.world.water.y - 2 + Math.random() * 4, vx: -30 - Math.random() * 30, vy: -10 - Math.random() * 20, g: 60, t: 0, life: 0.7, s: 2, c: Math.random() < 0.5 ? '#ffffff' : '#bfe6fa' });
+    }
+    p.animT += dt;
+    if (s.t > 2.4 && !s.faded) { s.faded = true; this.startFade(1, 1.0); }
+    if (s.t > 3.6) {
+      this.sail = null;
+      this.state = 'done';
+      this.hooks.onComplete && this.hooks.onComplete({ id: this.id, hearts: this.heartsGot, total: this.world.hearts0.length });
+    }
+  };
+
   // ------------------------------------ Μήνυμα σε μπουκάλι (σημείωμα) ------
   G.openNote = function (id) {
     const it = CFG.ITEMS[id];

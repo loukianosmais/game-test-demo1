@@ -73,6 +73,7 @@
     restart(first) {
       if (this.room && this.mainSnap) this.restoreMain();
       this.pr = null; this.xf = null; this.portalArmed = true;
+      this.sail = null; { const kb = this.world.decor.find(d => d.t === 'kaiki'); if (kb) { kb.x = this.world.exit.x; kb.sink = 2; } }
       this.sea = null; this._seaGrad = null; if (GameAudio.setUnder) GameAudio.setUnder(false);
       const w = this.world;
       w.reset();
@@ -314,8 +315,10 @@
       this.state = 'win'; this.stateT = 0;
       GameAudio.sfx('complete');
       this.p.vx = 0;
+      this.sail = this.def.exitGate === 'kaiki' && this.startSail ? this.startSail() : null;
     }
     stepWin(dt) {
+      if (this.sail) return this.stepSail(dt);
       const p = this.p, ex = this.world.exit;
       const dx = ex.x - (p.x + p.w / 2);
       const inp = { left: dx < -3, right: dx > 3, jumpHeld: false, jumpPressed: false };
@@ -621,7 +624,7 @@
       else key = Math.floor(this.time * 1.7) % 2 ? 'idle1' : 'idle0';
       if (this.invuln > 0 && this.state === 'play' && Math.floor(this.invuln * 14) % 2 === 0) return;
       let alpha = 1;
-      if (this.state === 'win') alpha = U.clamp(1 - (this.stateT - 0.5) / 0.7, 0, 1);
+      if (this.state === 'win' && !this.sail) alpha = U.clamp(1 - (this.stateT - 0.5) / 0.7, 0, 1);
       const img = S[key][p.facing >= 0 ? 'R' : 'L'];
       const dx = Math.round(p.x + p.w / 2 - 16 - camX), dy = Math.round(p.y + p.h - (img.height - 1) + this.yOff);
       ctx.globalAlpha = alpha;
