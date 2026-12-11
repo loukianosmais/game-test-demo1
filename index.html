@@ -160,7 +160,7 @@
     background: rgba(20, 6, 30, 0.88); border: 3px solid #fff; border-radius: 6px;
     padding: 12px 16px; display: flex; align-items: center; gap: 12px;
     box-shadow: 0 0 0 3px #ff4f8b; max-width: 92vw;
-    font-size: clamp(9px, 2.6vw, 13px); line-height: 1.6; text-align: left;
+    font-size: clamp(11px, 3vw, 16px); line-height: 1.6; text-align: left;
     opacity: 0; pointer-events: none; transition: opacity 0.3s ease, transform 0.3s ease;
   }
   #toast.show { opacity: 1; transform: translate(-50%, 0); }
@@ -176,14 +176,14 @@
   #guide {
     position: absolute; left: 50%; top: 42%; transform: translateX(-50%); z-index: 9; display: none; pointer-events: none;
     background: rgba(20, 6, 30, 0.8); border: 2px solid #ff80b8; border-radius: 6px; padding: 8px 12px;
-    font-size: 10px; line-height: 1.9; text-align: center; width: max-content; max-width: 92vw; color: #fff;
+    font-size: 13px; line-height: 1.8; text-align: center; width: max-content; max-width: 92vw; color: #fff;
   }
   #guide.show { display: block; animation: guidePulse 1.6s ease-in-out infinite; }
   @keyframes guidePulse { 50% { border-color: #b2294f; } }
   #rotate-hint {
     position: absolute; left: 50%; top: calc(64px + env(safe-area-inset-top, 0px)); transform: translateX(-50%); z-index: 9; display: none;
     background: rgba(20, 6, 30, 0.85); border: 2px solid #fff; border-radius: 6px; padding: 8px 12px;
-    font-size: 8px; line-height: 1.6; text-align: center; width: max-content; max-width: 90vw;
+    font-size: 10px; line-height: 1.6; text-align: center; width: max-content; max-width: 90vw;
   }
   #rotate-hint.show { display: block; }
 
@@ -492,6 +492,8 @@
 <script src="js/font.js"></script>
 <script src="js/sprites.js"></script>
 <script src="js/sprites_jp.js"></script>
+<script src="js/sprites_school.js"></script>
+<script src="js/sprites_void.js"></script>
 <script src="js/backdrop.js"></script>
 <script src="js/audio.js"></script>
 <script src="js/input.js"></script>
@@ -500,8 +502,11 @@
 <script src="js/sensei.js"></script>
 <script src="js/swords.js"></script>
 <script src="js/game.js"></script>
+<script src="js/secret.js"></script>
 <script src="levels/level1_1.js"></script>
 <script src="levels/level1_2.js"></script>
+<script src="levels/level2_1.js"></script>
+<script src="levels/level2_1s.js"></script>
 <script src="js/main.js"></script>
 <script>
   // Αν λείπουν αρχεία (π.χ. άνοιγμα μέσα από το zip), δείξε σαφές μήνυμα
