@@ -66,6 +66,7 @@
       this.prerenderTerrain();
       this.bd = Backdrop.build(def.theme, this.viewW, this.viewH);
       this.restart(true);
+      this.cats = def.cats ? new Cats(this.world, def.cats) : null;
       if (opts && opts.cross) { this.fade = 0; this.fadeDir = 0; }
     }
 
@@ -79,6 +80,7 @@
       this.lives = CFG.LIVES;
       this.heartsGot = 0;
       this.p = w.newPlayer();
+      if (this.def.cats) this.cats = new Cats(w, this.def.cats);
       this.particles = []; this.texts = [];
       this.state = 'play'; this.stateT = 0;
       this.invuln = 0; this.shake = 0; this.lifeShake = 0;
@@ -126,6 +128,11 @@
             const nb = { u: w.renderSolid(tx, ty - 1), d: w.renderSolid(tx, ty + 1), l: w.renderSolid(tx - 1, ty), r: w.renderSolid(tx + 1, ty) };
             let depth = 0;
             for (let k = ty - 1; k >= 0 && w.renderSolid(tx, k) && depth < 3; k--) depth++;
+            if (this.def.terrain === 'cyc') {
+              const ch = w.grid[Math.min(ty, w.H - 1)][tx];
+              x.drawImage(Sprites.terrainCyc(tx, ty, nb, depth, ch, ch === 'm' ? 'pier' : this.cycStyle(tx)), (tx - s * SW) * T, ty * T);
+              continue;
+            }
             x.drawImage((this.def.terrain === 'wood' ? Sprites.terrainTileWood : this.def.terrain === 'school' ? Sprites.terrainTileSchool : this.def.terrain === 'void' ? Sprites.terrainTileVoid : Sprites.terrainTile)(tx, ty, nb, depth), (tx - s * SW) * T, ty * T);
           }
         }
@@ -140,6 +147,11 @@
         });
         Game.glow = g;
       }
+    }
+
+    cycStyle(tx) {
+      for (const z of (this.def.zones || [])) if (tx >= z.c0 && tx <= z.c1) return z.style;
+      return 'pave';
     }
 
     decorSprite(d) {
@@ -230,6 +242,7 @@
         if (this.state !== 'play') break;
       }
       if (this.def.portal) this.updatePortalArm();
+      if (this.cats) this.cats.update(dt, p);
       // ιπτάμενα katana
       if (this.state === 'play' && this.swords && this.swords.update(dt, p, this.camX, this.viewW, n => GameAudio.sfx(n), this.invuln <= 0 && !this.god)) this.hurt('sword');
     }
@@ -380,9 +393,11 @@
           ctx.drawImage(rm.c, Math.round(x - camX), Math.round(k.r * T + yOff + 1));
           this.drawSteam(ctx, k, camX);
         } else if (k.kind === 'pencil') ctx.drawImage(Sprites.pencilSpr.c, Math.round(x - camX), Math.round(k.r * T + yOff + 1));
+        else if (k.kind === 'cactus') ctx.drawImage(Sprites.cactusSpr.c, Math.round(x - camX), Math.round(k.r * T + yOff));
         else if (k.kind === 'spikeD') ctx.drawImage(Sprites.spikeDownSpr.c, Math.round(x - camX), Math.round(k.r * T + yOff - 1));
         else ctx.drawImage(sp.c, Math.round(x - camX), Math.round(k.r * T + yOff + 1));
       }
+      if (this.cats) this.cats.draw(ctx, camX, yOff, this.time);
       if (this.drawHazards) this.drawHazards(ctx, camX);
       // κινούμενες πλατφόρμες
       for (const pl of w.platforms) {

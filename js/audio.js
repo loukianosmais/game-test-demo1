@@ -21,7 +21,9 @@
       if (!AC) return;
       A.ctx = new AC();
       A.master = A.ctx.createGain(); A.master.gain.value = 0.9; A.master.connect(A.ctx.destination);
-      A.musicGain = A.ctx.createGain(); A.musicGain.connect(A.master);
+      A.musicGain = A.ctx.createGain();
+      A.musicLP = A.ctx.createBiquadFilter(); A.musicLP.type = 'lowpass'; A.musicLP.frequency.value = 20000; A.musicLP.Q.value = 0.5;
+      A.musicGain.connect(A.musicLP); A.musicLP.connect(A.master);
       A.sfxGain = A.ctx.createGain(); A.sfxGain.connect(A.master);
       A.applyVolumes();
       // λευκός θόρυβος (για ηχητικά εφέ)
@@ -44,6 +46,12 @@
   A.setVolume = function (kind, v) {
     A.vol[kind] = U.clamp(v, 0, 1);
     A.applyVolumes();
+  };
+  // Κάτω από το νερό: η μουσική "πνίγεται" (χαμηλοπερατό φίλτρο)
+  A.under = false;
+  A.setUnder = function (on) {
+    A.under = !!on;
+    if (A.musicLP && A.ctx) A.musicLP.frequency.setTargetAtTime(on ? 640 : 20000, A.ctx.currentTime, on ? 0.18 : 0.12);
   };
   A.duck = function (on) { A.ducked = on; A.applyVolumes(); };
 
@@ -375,7 +383,43 @@
     if (s === 6 && bar % 2 === 1) noise({ freq: 5200, ftype: 'highpass', dur: sd * 1.6, gain: 0.012, t, dest: d });
   }
 
+  // Αιγαίο: λαούτο/μαντολίνο (πλεκτά), ρυθμός νησιώτικου χορού, αρμονική ελάσσονα με μείζονα δεσπόζουσα
+  TRACKS.aegean = {
+    aegean: true, bpm: 116,
+    // ρίζες μπάσου ανά μπάρα (Ρε ελάσσονας, Ντο, Σολ ελάσσονας, Λα (μείζονα))
+    bass: [38, 38, 36, 38, 43, 43, 45, 38],
+    ch: [[62, 65, 69], [62, 65, 69], [60, 64, 67], [62, 65, 69], [62, 67, 70], [62, 67, 70], [61, 64, 69], [62, 65, 69]],
+    // μελωδία (βήμα, νότα, διάρκεια σε βήματα) ανά 64 βήματα
+    mel: [[0, 74, 2], [2, 77, 1], [3, 76, 1], [4, 74, 2], [6, 73, 2], [8, 74, 4], [14, 69, 1], [15, 70, 1],
+      [16, 72, 2], [18, 76, 1], [19, 74, 1], [20, 72, 2], [22, 70, 2], [24, 69, 6],
+      [32, 70, 2], [34, 74, 1], [35, 72, 1], [36, 70, 2], [38, 69, 2], [40, 67, 4], [46, 69, 1], [47, 70, 1],
+      [48, 73, 2], [50, 74, 2], [52, 77, 2], [54, 76, 1], [55, 74, 1], [56, 73, 2], [58, 69, 2], [60, 74, 4]]
+  };
+  function pluck(f, t, dur, gain, d) {
+    tone({ type: 'sawtooth', f0: f, dur, gain: gain * 0.5, attack: 0.003, release: 0.06, lp: 2600, t, dest: d });
+    tone({ type: 'triangle', f0: f, dur: dur * 1.2, gain, attack: 0.003, release: 0.12, t, dest: d });
+  }
+  function scheduleAegean(tr, step, t) {
+    const sd = 60 / tr.bpm / 2, d = A.musicGain, under = A.under;
+    const bar = Math.floor(step / 8) % tr.bass.length, s = step % 8;
+    // μπάσο
+    if (s === 0 || s === 4) tone({ type: 'sine', f0: hz(tr.bass[bar] + (s === 4 ? 7 : 0)), dur: sd * 3, gain: 0.15, attack: 0.01, release: 0.2, t, dest: d });
+    // συγχορδία (στακάτο) στα off-beats
+    if (s === 2 || s === 6 || (s === 3 && bar % 2)) tr.ch[bar].forEach((m, i) => pluck(hz(m - 12), t + i * 0.012, sd * 1.2, 0.04, d));
+    // ρυθμός (ντέφι / νταούλι)
+    if (!under) {
+      if (s === 0 || s === 3 || s === 4) tone({ type: 'sine', f0: s === 3 ? 120 : 95, f1: 50, dur: 0.1, gain: 0.11, t, dest: d });
+      if (s === 2 || s === 6) noise({ freq: 5200, ftype: 'highpass', dur: 0.05, gain: 0.022, t, dest: d });
+    } else if (s === 0) noise({ freq: 380, ftype: 'lowpass', dur: sd * 6, gain: 0.03, t, dest: d });      // κύμα
+    // μελωδία με τρεμόλο μαντολίνου
+    const ms = step % 64;
+    for (const [ss, m, dur] of tr.mel) if (ss === ms) {
+      const n = Math.max(1, Math.round(dur * 2));
+      for (let k = 0; k < n; k++) pluck(hz(m), t + k * (sd * dur / n), sd * dur / n * 1.5, 0.07, d);
+    }
+  }
   function scheduleStep(tr, step, t) {
+    if (tr.aegean) return scheduleAegean(tr, step, t);
     if (tr.spooky) return scheduleSpooky(tr, step, t);
     if (tr.tense) return scheduleTense(tr, step, t);
     if (tr.jp) return scheduleJP(tr, step, t);

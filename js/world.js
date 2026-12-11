@@ -24,6 +24,10 @@
   };
 
   const DECOR_INDOOR = { Z: 'maneki', U: 'andon' };
+  // Κυκλάδες (def.decorSet === 'cyc'): a μπουκαμβίλια, d πόρτα, w παράθυρο, e γλάστρες, t ταβέρνα,
+  // O ελιά, J Παναγία, z χαμηλός τοίχος, r άπλωμα, q κάγκελο, o πάσσαλος. f = φραγκοσυκιά (εμπόδιο!),
+  // B = σπίτι (στερεό), m = σανίδες μουράγιου (στερεό)
+  const DECOR_CYC = { a: 'bougainvillea', d: 'door', w: 'window', e: 'pots', t: 'taverna', O: 'olive', J: 'panagia', z: 'lowwall', r: 'laundry', q: 'rail', o: 'post', T: 'tavernaFront' };
   // Σχολική τάξη (def.decorSet === 'school')
   const DECOR_SCHOOL = { T: 'bookshelf', J: 'globe', W: 'plant', Z: 'bin', V: 'chair', U: 'locker', I: 'skeleton', X: 'schooldoor' };
 
@@ -78,7 +82,8 @@
         const cx = c * T + T / 2, bottom = (r + 1) * T;
         if (ch === 'M') this.panels.push({ c, r });
         else if (ch === 'D') this.desks.push({ c, r });
-        else if (ch === 'p') this.spikes.push({ c, r, x: c * T + 4, y: r * T + 10, w: T - 8, h: T - 12, kind: 'pencil' });
+        else if (ch === 'f') this.spikes.push({ c, r, x: c * T + 6, y: r * T + 9, w: T - 12, h: T - 11, kind: 'cactus' });
+        else if (ch === 'p' && def.decorSet !== 'cyc') this.spikes.push({ c, r, x: c * T + 4, y: r * T + 10, w: T - 8, h: T - 12, kind: 'pencil' });
         else if (ch === 'v') this.spikes.push({ c, r, x: c * T + 6, y: r * T + 2, w: T - 12, h: T - 14, kind: 'spikeD' });
         else if (ch === 'P') this.start = { c, r };
         else if (ch === 'H') this.hearts0.push({ c, r, x: cx, y: r * T + T / 2 });
@@ -100,9 +105,9 @@
             if (def.decorSet === 'school') this.decor[this.decor.length - 1].sink = 0;
           }
         }
-        else if (DECOR_MARK[ch]) {
-          const t = (def.decorSet === 'school' && DECOR_SCHOOL[ch]) || (def.indoor && def.decorSet !== 'school' && DECOR_INDOOR[ch]) || DECOR_MARK[ch];
-          const d = { t, x: cx, y: bottom, seed: 1 + ((c * 7 + r * 3) % 5), sink: 3 };
+        else if ((def.decorSet === 'cyc' && DECOR_CYC[ch]) || (DECOR_MARK[ch] && def.decorSet !== 'cyc')) {
+          const t = (def.decorSet === 'cyc' && DECOR_CYC[ch]) || (def.decorSet === 'school' && DECOR_SCHOOL[ch]) || (def.indoor && def.decorSet !== 'school' && DECOR_INDOOR[ch]) || DECOR_MARK[ch];
+          const d = { t, x: cx, y: bottom, seed: (def.decorSeeds && def.decorSeeds[c]) || 1 + ((c * 7 + r * 3) % 5), sink: 3 };
           if (t === 'sign') d.opt = { lines: def.sign || ['ΑΛΣΟΣ', 'ΚΗΦΙΣΙΑΣ'], style: def.signStyle };
           if (def.decorSet === 'school' && ch === 's') { d.t = 'schoolsign'; d.opt = { lines: def.sign }; }
           if (t === 'table') d.seed = (c * 3 + r) % 4;
@@ -125,14 +130,14 @@
       const s = this.sensei0;
       if (s && !this.senseiOpen && tx === s.c && ty >= s.r - 4 && ty <= s.r) return true;
       const ch = this.grid[ty][tx];
-      return ch === '#' || ch === 'M' || ch === 'D';
+      return ch === '#' || ch === 'M' || ch === 'D' || ch === 'B' || ch === 'm';
     }
     // Για ζωγραφική: κάτω από το χάρτη συνεχίζεται το χώμα
     renderSolid(tx, ty) {
       if (tx < 0 || tx >= this.W) return true;
       if (ty < 0) return this.def.terrain === 'void' && this.grid[0][tx] === '#';
-      if (ty >= this.H) return this.grid[this.H - 1][tx] === '#';
-      return this.grid[ty][tx] === '#';
+      if (ty >= this.H) { const g = this.grid[this.H - 1][tx]; return g === '#' || g === 'B'; }
+      const g = this.grid[ty][tx]; return g === '#' || g === 'B' || g === 'm';
     }
     surfaceRow(c) {
       for (let r = 0; r < this.H; r++) if (this.grid[r][c] === '#') return r;

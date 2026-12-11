@@ -53,6 +53,15 @@
     stars: true, moon: false, cloud: false, decorTint: null,
     types: ['cypress'], ntypes: ['cypress']
   });
+  // Κυκλάδες (2.2 Φολέγανδρος): μεσημέρι, δυνατός ήλιος, λευκά σπίτια, το Αιγαίο στο βάθος
+  THEMES.cyc = Object.assign({}, THEMES.day, {
+    cyc: true, indoor: false,
+    sky: ['#1f7fdc', '#2f90e6', '#46a3ee', '#64b6f3', '#88c8f6', '#b0dcf9', '#d4ecfb'],
+    mist: '#d4ecfb',
+    hills: { fill: '#7da4cf', rim: '#9fc0e2' },
+    tint: { mid: 'rgba(150,200,245,0.42)', near: 'rgba(165,210,248,0.13)' },
+    stars: false, moon: false, sun: true, cloud: 'white', decorTint: null
+  });
   B.THEMES = THEMES;
 
   const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
@@ -307,6 +316,75 @@
     { title: 'ΛΟΓΟΤΕΧΝΙΑ', lines: ['ΥΜΝΟΣ ΕΙΣ ΤΗΝ', 'ΕΛΕΥΘΕΡΙΑ'], doodle: 'book' },
     'cork'
   ];
+  // Στρώμα χωριού (λευκοί κύβοι, μπλε πόρτες/τρούλοι). kind: 'mid' (μακριά) ή 'near'
+  function buildVillage(P, kind, hCanvas, base, theme) {
+    const c = U.canvas(P, hCanvas + 40), x = c.getContext('2d'), rng = U.rng(kind === 'mid' ? 901 : 733);
+    const near = kind === 'near';
+    const WHT = '#fbfaf5', SH = '#cfd7ec', SH2 = '#aab6d8', BLU = '#2a64c4', BLD = '#173f86', GL = '#2c4570';
+    let px = -10;
+    while (px < P + 10) {
+      const w = near ? 34 + Math.floor(rng() * 34) : 22 + Math.floor(rng() * 24);
+      const h = near ? 46 + Math.floor(rng() * 42) : 22 + Math.floor(rng() * 38);
+      const y0 = base - h;
+      for (const ox of [0, -P]) {
+        const bx = px + ox + P > -w && px + ox < P ? px : px;
+        const X = px;
+        x.fillStyle = WHT; x.fillRect(X, y0, w, h);
+        x.fillStyle = SH; x.fillRect(X + w - Math.max(4, w * 0.14), y0, Math.max(4, w * 0.14), h);
+        x.fillStyle = '#ffffff'; x.fillRect(X, y0, w, 2);
+        x.fillStyle = SH2; x.fillRect(X, y0 + h - 3, w, 3);
+        // εξωτερική σκάλα / πρόσθετος όγκος
+        if (rng() < 0.5) { const sw = Math.floor(w * 0.3), sh = 10 + Math.floor(rng() * 14); x.fillStyle = WHT; x.fillRect(X - sw + 2, base - sh, sw, sh); x.fillStyle = SH; x.fillRect(X - sw + 2, base - sh, sw, 2); }
+        // παράθυρα και πόρτα
+        const nW = Math.max(1, Math.floor(w / 15));
+        for (let i = 0; i < nW; i++) {
+          const wx = X + 5 + i * Math.floor((w - 12) / nW);
+          if (near) { x.fillStyle = BLU; x.fillRect(wx, y0 + 10, 7, 10); x.fillStyle = GL; x.fillRect(wx + 2, y0 + 12, 3, 6); if (rng() < 0.4) { x.fillStyle = BLU; x.fillRect(wx - 2, y0 + 10, 2, 10); x.fillRect(wx + 7, y0 + 10, 2, 10); } }
+          else { x.fillStyle = BLU; x.fillRect(wx, y0 + 6, 3, 5); }
+        }
+        const DC = [['#173f86', '#2a64c4'], ['#0f4a3a', '#2a8a62'], ['#6a2a14', '#b5532f'], ['#7a5a10', '#d9a62a']][Math.floor(rng() * 4)];
+        if (near && rng() < 0.7) { x.fillStyle = DC[0]; x.fillRect(X + 6, base - 20, 10, 20); x.fillStyle = DC[1]; x.fillRect(X + 7, base - 19, 8, 18); }
+        // κληματαριά ταβέρνας με τραπεζάκια
+        if (near && w > 44 && rng() < 0.3) {
+          x.fillStyle = '#7a5230'; x.fillRect(X + w - 26, base - 26, 26, 2); x.fillRect(X + w - 24, base - 24, 2, 24); x.fillRect(X + w - 3, base - 24, 2, 24);
+          for (let k = 0; k < 18; k++) { x.fillStyle = k % 3 ? '#3f9a4c' : '#76c45e'; x.fillRect(X + w - 28 + Math.floor(rng() * 30), base - 30 + Math.floor(rng() * 6), 3, 2); }
+          for (const tx of [X + w - 19, X + w - 10]) { x.fillStyle = '#ffffff'; x.fillRect(tx, base - 9, 7, 2); x.fillStyle = '#2a64c4'; x.fillRect(tx + 1, base - 9, 2, 1); x.fillRect(tx + 4, base - 9, 2, 1); x.fillStyle = '#7a5230'; x.fillRect(tx + 3, base - 7, 1, 7); }
+        }
+        // μπουκαμβίλια
+        if (near && rng() < 0.45) {
+          for (let k = 0; k < 14; k++) { x.fillStyle = k % 3 ? '#e8338f' : '#ff7ac0'; x.fillRect(X + Math.floor(rng() * w), base - 6 - Math.floor(rng() * 30), 3, 3); }
+          x.fillStyle = '#2f8a45'; for (let k = 0; k < 6; k++) x.fillRect(X + Math.floor(rng() * w), base - 8 - Math.floor(rng() * 28), 2, 2);
+        }
+        // τρούλος εκκλησιάς πάνω σε κάποια σπίτια
+        if (rng() < (near ? 0.12 : 0.2)) {
+          const r = Math.max(6, Math.floor(w * 0.28)), cx = X + w / 2;
+          x.fillStyle = BLU; x.beginPath(); x.arc(cx, y0, r, Math.PI, 0); x.fill();
+          x.fillStyle = '#6fa6ee'; x.beginPath(); x.arc(cx - 1, y0 - 1, r - 2, Math.PI * 1.05, Math.PI * 1.55); x.lineTo(cx, y0); x.fill();
+          x.fillStyle = WHT; x.fillRect(cx - 1, y0 - r - 6, 2, 6); x.fillRect(cx - 3, y0 - r - 4, 6, 2);
+        }
+        break;
+      }
+      px += w + (near ? 4 + Math.floor(rng() * 10) : 2 + Math.floor(rng() * 10));
+    }
+    // κάτω από τη βάση: συνεχής τοίχος
+    x.fillStyle = '#e4e9f6'; x.fillRect(0, base, P, hCanvas + 40 - base);
+    // ομίχλη απόστασης
+    x.globalCompositeOperation = 'source-atop'; x.fillStyle = near ? theme.tint.near : theme.tint.mid; x.fillRect(0, 0, P, hCanvas + 40);
+    return c;
+  }
+  function buildSeaBand(vw, vh, y0) {
+    const h = Math.max(1, vh - y0), p = new U.Pix(4, h);
+    const cols = ['#1a6fc4', '#1f78cc', '#2a85d6', '#3694de', '#4aa5e6', '#6bbcf0'];
+    for (let y = 0; y < h; y++) {
+      const f = Math.min(1, y / 60);
+      const i = Math.floor((1 - f) * (cols.length - 1));
+      const k = (1 - f) * (cols.length - 1) - i;
+      for (let xx = 0; xx < 4; xx++) { const th = (BAYER[(y & 3) * 4 + (xx & 3)] + 0.5) / 16; p.set(xx, y, c32(cols[Math.min(cols.length - 1, k > th ? i + 1 : i)])); }
+    }
+    for (let xx = 0; xx < 4; xx++) { p.set(xx, 0, c32('#d8f0ff')); p.set(xx, 1, c32('#9fd2f6')); }
+    return p.commit();
+  }
+
   function buildClassroom(viewW, viewH, groundY) {
     const NB = BOARDS.length, BAY = 288, P = NB * BAY, c = U.canvas(P, viewH), x = c.getContext('2d');
     x.imageSmoothingEnabled = false;
@@ -425,8 +503,8 @@
       const o = (t === 'cypress' || t === 'bamboo') ? { h: 60 + Math.floor(rng() * 40) } : { size: 0.62 + rng() * 0.2 };
       midItems.push({ t, seed: 100 + i, x, o });
     }
-    T.mid = buildTreeLayer(P2, hC + 40, base, midItems, theme.tint.mid, mistRgb, 0);
-    if (theme.houses === 'jp') {
+    T.mid = theme.cyc ? buildVillage(P2, 'mid', hC, base, theme) : buildTreeLayer(P2, hC + 40, base, midItems, theme.tint.mid, mistRgb, 0);
+    if (theme.cyc) { /* χωρίς επιπλέον σπίτια */ } else if (theme.houses === 'jp') {
       drawJpHouses(T.mid, P2, base, [
         { x: 110, w: 34, h: 24, win: [[6, 12], [16, 12], [26, 12]] },
         { x: 300, w: 34, h: 54, pagoda: true },
@@ -445,7 +523,8 @@
       const o = (t === 'cypress' || t === 'bamboo') ? { h: 96 } : { size: 0.9 + rng() * 0.25 };
       nearItems.push({ t, seed: 300 + i, x, o });
     }
-    T.near = buildTreeLayer(P3, hC + 40, base, nearItems, theme.tint.near, mistRgb, 0);
+    T.near = theme.cyc ? buildVillage(P3, 'near', hC, base, theme) : buildTreeLayer(P3, hC + 40, base, nearItems, theme.tint.near, mistRgb, 0);
+    if (theme.cyc) { T.seaY = T.groundY - 100; T.sea = buildSeaBand(viewW, viewH, T.seaY); }
     T.P = { hills: P1, mid: P2, near: P3 };
     if (theme.indoor) T.wall = theme.void ? buildVoid(viewW, viewH, T.groundY) : theme.school ? buildClassroom(viewW, viewH, T.groundY) : buildWall(viewW, viewH, T.groundY);
     T.base = base;
@@ -485,7 +564,7 @@
     }
     // ήλιος (ημέρα)
     if (T.theme.sun) {
-      const m = T.theme.school ? Sprites.sunSchoolSpr : Sprites.sunSpr;
+      const m = T.theme.cyc ? Sprites.sunCycSpr : T.theme.school ? Sprites.sunSchoolSpr : Sprites.sunSpr;
       ctx.drawImage(m.c, Math.round(vw * 0.72 - camX * 0.01) - m.ax, 78 - m.ay);
     }
     // φεγγάρι
@@ -510,6 +589,18 @@
       for (let x = ox; x < vw; x += P) ctx.drawImage(cv, x, y);
     };
     layer(T.hills, T.P.hills, 0.06, T.base);
+    if (T.sea) {         // το Αιγαίο στον ορίζοντα, πίσω από το χωριό
+      const sy = T.seaY, h = vh - sy;
+      if (!T.seaPat) T.seaPat = ctx.createPattern(T.sea, 'repeat-x');
+      ctx.save(); ctx.translate(0, sy); ctx.fillStyle = T.seaPat; ctx.fillRect(0, 0, vw, h); ctx.restore();
+      for (let i = 0; i < 46; i++) {
+        const hx = U.hash(i, 3, 41), hy = U.hash(i, 5, 42), ph = U.hash(i, 7, 43) * 6.28;
+        if (Math.sin(time * 1.3 + ph) < 0.35) continue;
+        const gx = ((Math.floor(hx * 1200 - camX * 0.04) % 1200) + 1200) % 1200;
+        if (gx > vw) continue;
+        ctx.fillStyle = '#e6f6ff'; ctx.fillRect(gx, Math.floor(sy + 4 + hy * 70), 3, 1);
+      }
+    }
     layer(T.mid, T.P.mid, 0.17, T.base);
     layer(T.near, T.P.near, 0.36, T.base);
     if (T.wall) {
