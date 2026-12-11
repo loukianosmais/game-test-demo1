@@ -19,10 +19,13 @@
   const T = CFG.TILE;
   const DECOR_MARK = {
     Y: 'cypress', Q: 'pine', O: 'oak', b: 'bush', L: 'lamp', N: 'bench', G: 'log', s: 'sign', X: 'gate',
-    T: 'table', J: 'lanternpole', W: 'bamboo', Z: 'sakura', I: 'torii', U: 'stonelantern', V: 'bonsai'
+    T: 'table', J: 'lanternpole', W: 'bamboo', Z: 'sakura', I: 'torii', U: 'stonelantern', V: 'bonsai',
+    E: 'teacherdesk'
   };
 
   const DECOR_INDOOR = { Z: 'maneki', U: 'andon' };
+  // Σχολική τάξη (def.decorSet === 'school')
+  const DECOR_SCHOOL = { T: 'bookshelf', J: 'globe', W: 'plant', Z: 'bin', V: 'chair', U: 'locker', I: 'skeleton', X: 'schooldoor' };
 
   class World {
     constructor(def, opts) {
@@ -54,14 +57,29 @@
       this.start = { c: 2, r: CFG.GROUND_ROW - 1 };
       this.hearts0 = []; this.specials0 = []; this.spikes = []; this.checkpoints0 = [];
       this.exit = null; this.decor = [];
+      this.desks = [];    // 'D': θρανία (στερεά, πατάς πάνω τους)
       this.panels = [];   // 'M': κρεμαστός τοίχος (στερεός)
       this.beams = (def.beams || []).map(b => ({ x: b.c * T, y: 6 * T, w: b.w * T, h: 12 }));   // χαμηλό δοκάρι: περνάς μόνο σκυφτός
       this.sensei0 = null; this.senseiOpen = !!(this.opts && this.opts.senseiSolved);
+      // Laser με ρυθμό (def.lasers) και zappers (def.zaps) για το μυστικό δωμάτιο
+      this.lasers = (def.lasers || []).map(L => {
+        const period = L.off + L.warn + L.on;
+        let rect;
+        if (L.k === 'v') rect = { x: L.c * T + T / 2 - 3, y: L.r0 * T + (L.dy0 || 0), w: 6, h: (L.r1 - L.r0 + 1) * T - (L.dy0 || 0) - (L.dy1 || 0) };
+        else rect = { x: L.c * T, y: L.r * T + (L.dy || 0), w: L.len * T, h: 6 };
+        return { ...L, period, rect };
+      });
+      this.zaps = (def.zaps || []).map(Z => ({ ...Z }));
+      this.portal = null;
+      if (def.portal) { const w = 36, h = 52, cx = def.portal.c * T, by = def.portal.r * T; this.portal = { x: cx, y: by, rect: { x: cx - w / 2, y: by - h, w, h } }; }
       let specialIdx = 0;
       for (let r = 0; r < rows; r++) for (let c = 0; c < this.W; c++) {
         const ch = this.grid[r][c];
         const cx = c * T + T / 2, bottom = (r + 1) * T;
         if (ch === 'M') this.panels.push({ c, r });
+        else if (ch === 'D') this.desks.push({ c, r });
+        else if (ch === 'p') this.spikes.push({ c, r, x: c * T + 4, y: r * T + 10, w: T - 8, h: T - 12, kind: 'pencil' });
+        else if (ch === 'v') this.spikes.push({ c, r, x: c * T + 6, y: r * T + 2, w: T - 12, h: T - 14, kind: 'spikeD' });
         else if (ch === 'P') this.start = { c, r };
         else if (ch === 'H') this.hearts0.push({ c, r, x: cx, y: r * T + T / 2 });
         else if (ch === 'S') {
@@ -77,12 +95,16 @@
         else if (ch === 'C') this.checkpoints0.push({ c, r, x: cx, y: bottom });
         else if (ch === 'X') {
           this.exit = { c, r, x: cx, y: bottom };
-          this.decor.push({ t: def.exitGate || 'gate', x: cx, y: bottom, seed: 1, sink: 2 });
+          if (def.exitGate !== 'none') {
+            this.decor.push({ t: def.exitGate || 'gate', x: cx, y: bottom, seed: 1, sink: 2 });
+            if (def.decorSet === 'school') this.decor[this.decor.length - 1].sink = 0;
+          }
         }
         else if (DECOR_MARK[ch]) {
-          const t = (def.indoor && DECOR_INDOOR[ch]) || DECOR_MARK[ch];
+          const t = (def.decorSet === 'school' && DECOR_SCHOOL[ch]) || (def.indoor && def.decorSet !== 'school' && DECOR_INDOOR[ch]) || DECOR_MARK[ch];
           const d = { t, x: cx, y: bottom, seed: 1 + ((c * 7 + r * 3) % 5), sink: 3 };
           if (t === 'sign') d.opt = { lines: def.sign || ['ΑΛΣΟΣ', 'ΚΗΦΙΣΙΑΣ'], style: def.signStyle };
+          if (def.decorSet === 'school' && ch === 's') { d.t = 'schoolsign'; d.opt = { lines: def.sign }; }
           if (t === 'table') d.seed = (c * 3 + r) % 4;
           if (t === 'sakura') d.opt = { size: 0.95 + ((c * 13) % 3) * 0.08 };
           if (t === 'bamboo') d.opt = { h: 104 + ((c * 11) % 4) * 8 };
@@ -103,12 +125,12 @@
       const s = this.sensei0;
       if (s && !this.senseiOpen && tx === s.c && ty >= s.r - 4 && ty <= s.r) return true;
       const ch = this.grid[ty][tx];
-      return ch === '#' || ch === 'M';
+      return ch === '#' || ch === 'M' || ch === 'D';
     }
     // Για ζωγραφική: κάτω από το χάρτη συνεχίζεται το χώμα
     renderSolid(tx, ty) {
       if (tx < 0 || tx >= this.W) return true;
-      if (ty < 0) return false;
+      if (ty < 0) return this.def.terrain === 'void' && this.grid[0][tx] === '#';
       if (ty >= this.H) return this.grid[this.H - 1][tx] === '#';
       return this.grid[ty][tx] === '#';
     }
@@ -204,6 +226,26 @@
     newPlayer() {
       const P = CFG.PLAYER, s = this.spawn;
       return { x: s.x, y: s.y, w: P.hitW, h: P.hitH, vx: 0, vy: 0, onGround: false, facing: 1, coyote: 0, buffer: 0, jumping: false, animT: 0, wasAir: false, crouch: false };
+    }
+
+    // Κατάσταση laser την ώρα t: 0 σβηστό, 1 προειδοποίηση, 2 ΕΝΕΡΓΟ (σκοτώνει)
+    laserState(L, t) {
+      const u = (((t + (L.phase || 0)) % L.period) + L.period) % L.period;
+      return u < L.off ? 0 : u < L.off + L.warn ? 1 : 2;
+    }
+    // Άκρα ράβδου zapper την ώρα t (σε px). cx,cy,len σε tiles, ang/spin σε μοίρες
+    zapEnds(Z, t) {
+      const a = ((Z.ang || 0) + (Z.spin || 0) * t) * Math.PI / 180, hl = Z.len * T / 2;
+      const cx = Z.cx * T, cy = Z.cy * T, dx = Math.cos(a) * hl, dy = Math.sin(a) * hl;
+      return { x0: cx - dx, y0: cy - dy, x1: cx + dx, y1: cy + dy };
+    }
+    zapHit(Z, box, t) {
+      const e = this.zapEnds(Z, t), n = Math.max(2, Math.ceil(Z.len * T / 4));
+      for (let i = 0; i <= n; i++) {
+        const f = i / n, x = e.x0 + (e.x1 - e.x0) * f, y = e.y0 + (e.y1 - e.y0) * f;
+        if (x >= box.x - 1 && x <= box.x + box.w + 1 && y >= box.y - 1 && y <= box.y + box.h + 1) return true;
+      }
+      return false;
     }
 
     // ------------------------------------------------------------- Φυσική ---
@@ -302,6 +344,9 @@
       // --- Γεγονότα κόσμου
       const box = { x: p.x + 3, y: p.y + 4, w: p.w - 6, h: p.h - 6 };
       for (const s of this.spikes) if (this.hit(box, s)) { ev.push('hurt:spike'); break; }
+      for (const L of this.lasers) if (this.laserState(L, this.time) === 2 && this.hit(box, L.rect)) { ev.push('hurt:spike'); break; }
+      for (const Z of this.zaps) if (this.zapHit(Z, box, this.time)) { ev.push('hurt:spike'); break; }
+      if (this.portal && this.hit(p, this.portal.rect)) ev.push({ type: 'portal' });
       if (p.y > this.H * T + 36) ev.push('hurt:fall');
       for (const h of this.hearts) {
         if (h.got) continue;

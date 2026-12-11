@@ -1,13 +1,13 @@
 /* ==========================================================================
    sensei.js — Το event του Master Sensei (1.2): ζουμ κάμερας, παράθυρο
    διαλόγου με πορτρέτα, γράψιμο γράμμα-γράμμα, ερώτηση με 4 επιλογές,
+   (ή, για τον γρίφο του επιτηρητή, ελεύθερη πληκτρολόγηση απάντησης: TX.free),
    σωστή απάντηση (ο sensei παραμερίζει) ή λάθος (κύμα ενέργειας και η
    Αγγελική εκτοξεύεται πίσω στην αρχή του 1.2, χωρίς να χάσει ζωή).
    Κείμενα/ερώτηση/σωστή απάντηση: CFG.SENSEI στο config.js.
    ========================================================================== */
 (function () {
   const T = CFG.TILE;
-  const TX = CFG.SENSEI;
 
   // Χωρίζει κείμενο σε γραμμές (επιστρέφει ευρετήρια στο αρχικό κείμενο)
   function wrap(text, maxCh) {
@@ -28,6 +28,18 @@
     ctx.fillRect(x + 3, y + 3, 1, h - 6); ctx.fillRect(x + w - 4, y + 3, 1, h - 6);
   }
 
+  // --- Κανονικοποίηση απάντησης (ελεύθερο κείμενο) ---
+  const LAT = { q: 'ς', w: 'σ', e: 'ε', r: 'ρ', t: 'τ', y: 'υ', u: 'θ', i: 'ι', o: 'ο', p: 'π', a: 'α', s: 'σ', d: 'δ', f: 'φ', g: 'γ', h: 'η', j: 'ξ', k: 'κ', l: 'λ', z: 'ζ', x: 'χ', c: 'ψ', v: 'ω', b: 'β', n: 'ν', m: 'μ' };
+  const ARTICLES = ['ο', 'η', 'το', 'οι', 'τα', 'την', 'τον', 'της', 'του'];
+  function normAnswer(t) {
+    let toks = String(t).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ς/g, 'σ')
+      .replace(/[^a-zα-ω\s]/g, ' ').trim().split(/\s+/).filter(Boolean);
+    // αν γράφτηκε με λατινικό πληκτρολόγιο, αντιστοίχιση γράμμα-γράμμα στα ελληνικά
+    toks = toks.map(k => /^[a-z]+$/.test(k) ? k.split('').map(c => (LAT[c] || c).replace(/ς/g, 'σ')).join('') : k);
+    if (toks.length > 1 && ARTICLES.includes(toks[0])) toks.shift();
+    return toks.join(' ');
+  }
+
   class SenseiEvent {
     constructor(game) { this.g = game; this.reset(); }
 
@@ -36,8 +48,13 @@
       this.page = null; this.queue = []; this.after = null; this.btns = []; this.sel = -1; this.order = [0, 1, 2, 3];
       this.fling = null; this.ring = null; this.trail = []; this.aura = 0; this.launched = false; this.chosen = -1;
       this._blipAt = 0; this.hit = false;
+      this.finishRoom = false; this.typed = ''; this.fieldRect = null; this.submitBtn = null; this._focused = false;
+      this.hideInput();
     }
     get active() { return this.phase !== null; }
+    get free() { return !!this.TX.free; }
+    // Κείμενα του τρέχοντος ημιεπιπέδου (CFG.SENSEI για 1.2, CFG.PROCTOR για 2.1)
+    get TX() { const d = this.g.def; return CFG[(d && d.sensei && d.sensei.cfg) || 'SENSEI']; }
 
     // ------------------------------------------------------- Έναρξη ---------
     start() {
@@ -46,8 +63,16 @@
       g.p.vx = 0;
       this.reset();
       this.phase = 'zoomin'; this.zoomTarget = 1;
-      this.queue = TX.intro.map(t => ({ who: 's', text: t, pm: 'neutral', wm: 'idle' }));
-      this.queue.push({ who: 's', text: TX.question, pm: 'neutral', wm: 'idle', ask: true });
+      if (this.TX.talk) {   // μορφή που απλώς μιλάει (χωρίς ερώτηση): στο τέλος ολοκληρώνεται το δωμάτιο
+        this.queue = this.TX.lines.map(t => ({ who: 's', text: t, pm: 'neutral', wm: 'idle' }));
+        this.after = this.endTalk; this.sel = -1;
+        GameAudio.sfx('staff');
+        return;
+      }
+      this.queue = this.TX.intro.map(t => ({ who: 's', text: t, pm: 'neutral', wm: 'idle' }));
+      // μετά από 2 λάθη στον γρίφο, ο επιτηρητής δίνει υπόδειξη
+      if (this.TX.free && this.TX.hint && (g.save[g.sk].wrong || []).length >= 2) this.queue.push({ who: 's', text: this.TX.hint, pm: 'smile', wm: 'idle' });
+      this.queue.push({ who: 's', text: this.TX.question, pm: 'neutral', wm: 'idle', ask: true });
       this.after = null;
       this.sel = -1;   // καμία επιλογή μέχρι να πατήσει ο παίκτης (ώστε να μη φαίνεται η σωστή)
       // τυχαία σειρά απαντήσεων σε κάθε συνάντηση
@@ -67,23 +92,86 @@
     }
 
     choose(slot) {
-      const g = this.g, s = g.save.sensei;
+      const g = this.g, s = g.save[g.sk];
       const i = this.order[slot];
       if (s.wrong.includes(i)) { GameAudio.sfx('click'); return; }
       this.chosen = i;
-      const ok = i === TX.correct;
-      this.queue = (ok ? TX.right : TX.wrong).map(t => ({ who: 's', text: t, pm: ok ? 'smile' : 'angry', wm: ok ? 'happy' : 'angry' }));
+      this.resolve(i === this.TX.correct, this.TX.answers[i], i);
+    }
+    // Ελεύθερη απάντηση (γρίφος)
+    submitText() {
+      if (!this.askReady() || !this.free) return;
+      const txt = this.typed.trim();
+      if (!txt) { GameAudio.sfx('click'); return; }
+      const n = normAnswer(txt);
+      this.resolve(this.TX.accept.map(normAnswer).includes(n), txt, 'x');
+    }
+    resolve(ok, label, rec) {
+      const g = this.g, s = g.save[g.sk];
+      this.hideInput();
+      this.queue = (ok ? this.TX.right : this.TX.wrong).map(t => ({ who: 's', text: t, pm: ok ? 'smile' : 'angry', wm: ok ? 'happy' : 'angry' }));
       this.after = ok ? this.startAside : this.startWave;
-      this.page = { who: 'a', text: TX.heroSays.replace('{ans}', TX.answers[i]), pm: 'smile', wm: g.sen.mood, shown: 0 };
+      this.page = { who: 'a', text: this.TX.heroSays.replace('{ans}', label), pm: 'smile', wm: g.sen.mood, shown: 0 };
       this.phase = 'say';
       if (ok) GameAudio.sfx('correct');
-      else { s.wrong.push(i); g.hooks.save && g.hooks.save(); GameAudio.sfx('wrong'); }
+      else { s.wrong.push(rec); g.hooks.save && g.hooks.save(); GameAudio.sfx('wrong'); }
     }
 
+    // ---- Πεδίο πληκτρολόγησης: πραγματικό <input> (διαφανές) πάνω από τον καμβά,
+    // ώστε να ανοίγει το πληκτρολόγιο του κινητού. Το κείμενο ζωγραφίζεται στον καμβά.
+    ensureInput() {
+      if (this.inp) return this.inp;
+      const el = document.createElement('input');
+      el.type = 'text'; el.id = 'riddle-input'; el.maxLength = 20;
+      el.setAttribute('autocomplete', 'off'); el.setAttribute('autocorrect', 'off'); el.setAttribute('autocapitalize', 'off');
+      el.setAttribute('spellcheck', 'false'); el.setAttribute('enterkeyhint', 'done'); el.setAttribute('lang', 'el');
+      el.setAttribute('aria-label', 'Η απάντησή σου');
+      Object.assign(el.style, {
+        position: 'fixed', zIndex: '60', display: 'none', margin: '0', padding: '0 6px', border: '0', outline: 'none',
+        background: 'transparent', color: 'transparent', caretColor: 'transparent', fontSize: '16px',
+        webkitUserSelect: 'text', userSelect: 'text', touchAction: 'manipulation', borderRadius: '0'
+      });
+      if (!document.getElementById('riddle-style')) {
+        const st = document.createElement('style'); st.id = 'riddle-style';
+        st.textContent = '#riddle-input::selection{background:transparent;color:transparent}';
+        document.head.appendChild(st);
+      }
+      el.addEventListener('input', () => {
+        const v = el.value.replace(/[^A-Za-z\u0370-\u03ff\u1f00-\u1fff\s]/g, '');
+        if (v !== el.value) el.value = v;
+        if (v.length > this.typed.length) GameAudio.sfx('blip');
+        this.typed = v;
+      });
+      el.addEventListener('keydown', e => {
+        e.stopPropagation();                       // να μη φτάνουν τα πλήκτρα στα χειριστήρια / παύση
+        if (e.key === 'Enter') { e.preventDefault(); this.submitText(); }
+      });
+      el.addEventListener('keyup', e => e.stopPropagation());
+      document.body.appendChild(el);
+      this.inp = el;
+      return el;
+    }
+    hideInput() {
+      const el = this.inp; if (!el) return;
+      el.style.display = 'none'; el.value = ''; this.typed = '';
+      if (document.activeElement === el) el.blur();
+    }
+    placeInput(fx, fy, fw, fh, maxLen) {
+      const g = this.g, el = this.ensureInput(), r = g.cv.getBoundingClientRect();
+      const kx = r.width / g.viewW, ky = r.height / g.viewH;
+      const st = el.style, set = (k, v) => { if (st[k] !== v) st[k] = v; };
+      set('display', 'block');
+      set('left', (r.left + fx * kx) + 'px'); set('top', (r.top + fy * ky) + 'px');
+      set('width', (fw * kx) + 'px'); set('height', (fh * ky) + 'px');
+      el.maxLength = maxLen;
+      if (!this._focused) { this._focused = true; try { el.focus({ preventScroll: true }); } catch (_) {} }
+    }
+
+    endTalk() { this.phase = 'zoomout'; this.zoomTarget = 0; this.finishRoom = true; }
     // --------------------------------------------- Σωστή: παραμερίζει -------
     startAside() {
       const g = this.g, w = g.world, sn = w.sensei0;
-      w.senseiOpen = true; g.save.sensei.solved = true; g.hooks.save && g.hooks.save();
+      w.senseiOpen = true; g.save[g.sk].solved = true; g.hooks.save && g.hooks.save();
       this.phase = 'aside'; this.t = 0;
       this.from = { x: g.sen.x, y: g.sen.y };
       GameAudio.sfx('whoosh');
@@ -116,6 +204,7 @@
       g.state = 'play'; g.inputLock = 0.35; g.pendingJump = false; g.camSpeed = 0;
       g.sen.mood = 'idle';
       if (window.Input) Input.clear();
+      if (this.finishRoom) { this.finishRoom = false; g.completeRoom(); return; }
       GameAudio.playMusic(g.def.music);
       if (bounce) { g.bounces = 2; if (g.swords) { g.swords.clear(); g.swords.reset(0); } }
     }
@@ -181,6 +270,7 @@
       if (!this.active) return;
       const c = e.code;
       const dig = /^(Digit|Numpad)([1-4])$/.exec(c);
+      if (this.askReady() && this.free) { if (c === 'Enter' || c === 'NumpadEnter') { e.preventDefault(); this.submitText(); } return; }
       if (this.askReady()) {
         if (dig) { e.preventDefault(); this.sel = +dig[2] - 1; this.choose(this.sel); return; }
         const nav = ['ArrowLeft', 'KeyA', 'ArrowRight', 'KeyD', 'ArrowUp', 'KeyW', 'ArrowDown', 'KeyS'].includes(c);
@@ -196,6 +286,12 @@
     }
     pointer(x, y) {
       if (!this.active) return;
+      if (this.askReady() && this.free) {
+        const b = this.submitBtn;
+        if (b && x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h) { this.submitText(); return; }
+        const el = this.inp; if (el) { try { el.focus({ preventScroll: true }); } catch (_) {} }
+        return;
+      }
       if (this.askReady()) {
         for (const b of this.btns) if (x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h) { this.sel = b.i; this.choose(b.i); return; }
         return;
@@ -255,20 +351,21 @@
 
     // ---------------------------------------- Ζωγραφική (διάλογος, οθόνη) ---
     draw(ctx) {
-      if (this.phase !== 'say' && this.phase !== 'ask') { this.btns = []; return; }
-      const g = this.g, vw = g.viewW, pg = this.page;
+      if (this.phase !== 'say' && this.phase !== 'ask') { this.btns = []; this.submitBtn = null; this.hideInput(); return; }
+      const g = this.g, vw = g.viewW, pg = this.page, TS = 1.5, LH = 15;
       const bw = Math.min(vw - 12, 392), bx = Math.round((vw - bw) / 2), by = 38;
-      const tx = bx + 66, tw = bw - 66 - 10, maxCh = Math.max(8, Math.floor((tw + 1) / 6));
+      const tx = bx + 66, tw = bw - 66 - 10, maxCh = Math.max(8, Math.floor((tw + TS) / (6 * TS)));
       const lines = wrap(pg.text, maxCh);
-      const rh = Math.max(64, 22 + lines.length * 11 + 6);
-      const bh = rh + (this.phase === 'ask' ? 50 : 0);
+      const rh = Math.max(64, 26 + lines.length * LH + 4);
+      const free = this.free;
+      const bh = rh + (this.phase === 'ask' ? (free ? 36 : 52) : 0);
       frame(ctx, bx, by, bw, bh, '#1a0a1c', '#ffffff');
       // πορτρέτο
-      const who = pg.who === 's' ? 'sensei' : 'angeliki';
+      const who = pg.who === 's' ? 'sensei' : 'angeliki', pkey = this.TX.portrait || 'sensei';
       const talking = pg.shown < pg.text.length && Math.floor(g.time * 9) % 2 === 0;
       let img;
       if (who === 'sensei') {
-        const P = Sprites.portraits.sensei;
+        const P = Sprites.portraits[pkey];
         img = pg.pm === 'angry' ? (talking ? P.angryTalk : P.angry) : pg.pm === 'smile' ? (talking ? P.smileTalk : P.smile) : (talking ? P.talk : P.neutral);
       } else {
         const P = Sprites.portraits.angeliki; img = talking ? P.talk : P.smile;
@@ -277,10 +374,10 @@
       ctx.fillStyle = '#ff80b8'; ctx.fillRect(bx + 7, by + 7, 54, 1); ctx.fillRect(bx + 7, by + 60, 54, 1); ctx.fillRect(bx + 7, by + 7, 1, 54); ctx.fillRect(bx + 60, by + 7, 1, 54);
       ctx.drawImage(img, bx + 10, by + 10, 48, 48);
       // όνομα + κείμενο
-      Font.draw(ctx, who === 'sensei' ? TX.name : TX.hero, tx, by + 9, '#ffd0e2', '#3b0a24', 1);
+      Font.draw(ctx, who === 'sensei' ? this.TX.name : this.TX.hero, tx, by + 8, '#ffd0e2', '#3b0a24', TS);
       lines.forEach((ln, i) => {
         const end = Math.min(ln.e, Math.floor(pg.shown));
-        if (end > ln.s) Font.draw(ctx, pg.text.slice(ln.s, end), tx, by + 22 + i * 11, '#ffffff', '#2a0a1c', 1);
+        if (end > ln.s) Font.draw(ctx, pg.text.slice(ln.s, end), tx, by + 26 + i * LH, '#ffffff', '#2a0a1c', TS);
       });
       // βέλος συνέχειας
       const done = pg.shown >= pg.text.length;
@@ -288,25 +385,53 @@
         ctx.fillStyle = '#ff80b8'; const ax = bx + bw - 16, ay = by + rh - 12;
         ctx.fillRect(ax, ay, 7, 1); ctx.fillRect(ax + 1, ay + 1, 5, 1); ctx.fillRect(ax + 2, ay + 2, 3, 1); ctx.fillRect(ax + 3, ay + 3, 1, 1);
       }
-      // επιλογές 2x2
-      this.btns = [];
-      if (this.phase === 'ask' && done) {
-        const gap = 6, bwid = Math.floor((bw - 16 - gap) / 2), bhh = 20;
-        const wrong = g.save.sensei.wrong;
-        for (let i = 0; i < 4; i++) {
-          const x = bx + 8 + (i % 2) * (bwid + gap), y = by + rh + 2 + Math.floor(i / 2) * (bhh + 4);
-          this.btns.push({ i, x, y, w: bwid, h: bhh });
-          const idx = this.order[i];
-          const crossed = wrong.includes(idx), selected = this.sel === i && !crossed;
-          ctx.fillStyle = crossed ? '#2a1a2c' : selected ? '#c2185b' : '#3a1230';
-          ctx.fillRect(x, y, bwid, bhh);
-          ctx.fillStyle = crossed ? '#5a3a58' : '#ffffff'; ctx.fillRect(x, y, bwid, 1); ctx.fillRect(x, y + bhh - 1, bwid, 1); ctx.fillRect(x, y, 1, bhh); ctx.fillRect(x + bwid - 1, y, 1, bhh);
-          const label = (i + 1) + '. ' + TX.answers[idx];
-          const sp = Font.sprite(label, crossed ? '#7a5a78' : '#ffffff', crossed ? null : '#2a0a1c', 1);
-          const lx = x + Math.round((bwid - sp.width) / 2), ly = y + Math.round((bhh - sp.height) / 2);
-          ctx.drawImage(sp, lx, ly);
-          if (crossed) { ctx.fillStyle = '#ff4f82'; ctx.fillRect(lx - 3, ly + 3, sp.width + 6, 2); }
+      this.btns = []; this.submitBtn = null;
+      if (!(this.phase === 'ask' && done)) { this.hideInput(); return; }
+      // ---- ελεύθερη απάντηση (γρίφος) ----
+      if (free) {
+        const fh = 26, fy = by + rh + 2, bwS = 92, gap = 6;
+        const fx = bx + 8, fw = bw - 16 - bwS - gap;
+        const maxLen = Math.max(4, Math.min(20, Math.floor((fw - 18) / (6 * TS))));
+        this.placeInput(fx, fy, fw, fh, maxLen);
+        const el = this.inp, focused = document.activeElement === el;
+        ctx.fillStyle = '#3a1230'; ctx.fillRect(fx, fy, fw, fh);
+        ctx.fillStyle = focused ? '#ff80b8' : '#ffffff';
+        ctx.fillRect(fx, fy, fw, 1); ctx.fillRect(fx, fy + fh - 1, fw, 1); ctx.fillRect(fx, fy, 1, fh); ctx.fillRect(fx + fw - 1, fy, 1, fh);
+        const txt = this.typed;
+        if (txt) {
+          const sp = Font.sprite(txt, '#ffffff', '#2a0a1c', TS);
+          ctx.drawImage(sp, fx + 7, fy + Math.round((fh - sp.height) / 2));
+          if (focused && Math.floor(g.time * 2.5) % 2 === 0) { ctx.fillStyle = '#ff80b8'; ctx.fillRect(fx + 7 + Math.ceil(Font.width(txt, TS)) + 3, fy + 5, 2, fh - 10); }
+        } else {
+          const ph = Font.sprite(focused ? 'ΓΡΑΨΕ ΕΔΩ ΤΗΝ ΑΠΑΝΤΗΣΗ' : 'ΠΑΤΑ ΕΔΩ ΚΑΙ ΓΡΑΨΕ', '#b58aa8', null, 1);
+          ctx.drawImage(ph, fx + 7, fy + Math.round((fh - ph.height) / 2));
+          if (focused && Math.floor(g.time * 2.5) % 2 === 0) { ctx.fillStyle = '#ff80b8'; ctx.fillRect(fx + 5, fy + 5, 2, fh - 10); }
         }
+        const sx = fx + fw + gap, ready = txt.trim().length > 0;
+        this.submitBtn = { x: sx, y: fy, w: bwS, h: fh };
+        ctx.fillStyle = ready ? '#c2185b' : '#2a1a2c'; ctx.fillRect(sx, fy, bwS, fh);
+        ctx.fillStyle = ready ? '#ffffff' : '#5a3a58'; ctx.fillRect(sx, fy, bwS, 1); ctx.fillRect(sx, fy + fh - 1, bwS, 1); ctx.fillRect(sx, fy, 1, fh); ctx.fillRect(sx + bwS - 1, fy, 1, fh);
+        const bs = Font.sprite('ΑΠΑΝΤΗΣΗ', ready ? '#ffffff' : '#7a5a78', ready ? '#2a0a1c' : null, 1);
+        ctx.drawImage(bs, sx + Math.round((bwS - bs.width) / 2), fy + Math.round((fh - bs.height) / 2));
+        return;
+      }
+      this.hideInput();
+      // ---- επιλογές 2x2 ----
+      const gap = 6, bwid = Math.floor((bw - 16 - gap) / 2), bhh = 22;
+      const wrong = g.save[g.sk].wrong;
+      for (let i = 0; i < 4; i++) {
+        const x = bx + 8 + (i % 2) * (bwid + gap), y = by + rh + 2 + Math.floor(i / 2) * (bhh + 4);
+        this.btns.push({ i, x, y, w: bwid, h: bhh });
+        const idx = this.order[i];
+        const crossed = wrong.includes(idx), selected = this.sel === i && !crossed;
+        ctx.fillStyle = crossed ? '#2a1a2c' : selected ? '#c2185b' : '#3a1230';
+        ctx.fillRect(x, y, bwid, bhh);
+        ctx.fillStyle = crossed ? '#5a3a58' : '#ffffff'; ctx.fillRect(x, y, bwid, 1); ctx.fillRect(x, y + bhh - 1, bwid, 1); ctx.fillRect(x, y, 1, bhh); ctx.fillRect(x + bwid - 1, y, 1, bhh);
+        const label = (i + 1) + '. ' + this.TX.answers[idx];
+        const sp = Font.sprite(label, crossed ? '#7a5a78' : '#ffffff', crossed ? null : '#2a0a1c', TS);
+        const lx = x + Math.round((bwid - sp.width) / 2), ly = y + Math.round((bhh - sp.height) / 2);
+        ctx.drawImage(sp, lx, ly);
+        if (crossed) { ctx.fillStyle = '#ff4f82'; ctx.fillRect(lx - 3, ly + 5, sp.width + 6, 2); }
       }
     }
   }

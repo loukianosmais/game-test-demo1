@@ -178,16 +178,48 @@
     if (info.hearts > best) Save.data.best[info.id] = info.hearts;
     if (next) Save.data.half = next;
     Save.write();
-    if (next && Levels[next]) {
+    if (info.id === '1.2') showLoading();            // κολλάζ φωτογραφιών πριν το Επίπεδο 2
+    else if (next && Levels[next]) {
       Boot.game.loadHalf(next, Save.data, { cross: true });
       GameAudio.playMusic(Boot.game.def.music);
-    } else {
-      showLoading();
-    }
+    } else showSoon();
   }
   function hasNext(id) {
     const n = CFG.SEQUENCE[CFG.SEQUENCE.indexOf(id) + 1];
     return !!(n && Levels[n]);
+  }
+  // «Σύντομα...» όταν δεν υπάρχει επόμενο ημιεπίπεδο ακόμα
+  function showSoon() {
+    const el = $('interlude'), TT = CFG.TEXT;
+    const mk = (cls, txt) => { const d = document.createElement('div'); if (cls) d.className = cls; d.textContent = txt; return d; };
+    el.innerHTML = ''; el.style.background = 'linear-gradient(#12040f, #3b0a24)'; el.style.gap = '18px';
+      el.appendChild(mk('big', TT.soonTitle));
+      const last = Levels[CFG.SEQUENCE[CFG.SEQUENCE.length - 1]] ? CFG.SEQUENCE[CFG.SEQUENCE.length - 1] : null;
+      el.appendChild(mk('sub', last && last !== '1.2' ? 'Το επόμενο ημιεπίπεδο ετοιμάζεται!' : TT.soonSub));
+      if (last && last !== '1.2') {
+        const r2 = document.createElement('button');
+        r2.textContent = 'Παίξε ξανά το ' + last;
+        r2.onclick = () => {
+          el.classList.remove('show'); el.style.background = '#000';
+          Save.data.half = last; Save.write();
+          Boot.game.loadHalf(last, Save.data);
+          GameAudio.playMusic(Boot.game.def.music);
+          Boot.game.setPaused(false);
+        };
+        el.appendChild(r2);
+      }
+      const r = document.createElement('button');
+      r.textContent = TT.replay;
+      r.onclick = () => {
+        el.classList.remove('show'); el.style.background = '#000';
+        Save.data.half = CFG.SEQUENCE[0]; Save.write();
+        Boot.game.loadHalf(CFG.SEQUENCE[0], Save.data);
+        GameAudio.playMusic(Boot.game.def.music);
+        Boot.game.setPaused(false);
+      };
+      el.appendChild(r);
+    el.classList.add('show');
+    Boot.game.setPaused(true);
   }
   // Οθόνη μετάβασης Επίπεδο 1 -> Επίπεδο 2: κολλάζ φωτογραφιών (pixel art) που
   // εμφανίζονται μία-μία με fade in, και μετά κουμπί «Συνέχεια».
@@ -250,18 +282,7 @@
         Boot.game.setPaused(false);
         return;
       }
-      el.appendChild(mk('big', TT.soonTitle));
-      el.appendChild(mk('sub', TT.soonSub));
-      const r = document.createElement('button');
-      r.textContent = TT.replay;
-      r.onclick = () => {
-        el.classList.remove('show'); el.style.background = '#000';
-        Save.data.half = CFG.SEQUENCE[0]; Save.write();
-        Boot.game.loadHalf(CFG.SEQUENCE[0], Save.data);
-        GameAudio.playMusic(Boot.game.def.music);
-        Boot.game.setPaused(false);
-      };
-      el.appendChild(r);
+      showSoon();
     };
   }
   // (παλιά προσωρινή οθόνη, κρατιέται για χρήση αργότερα)

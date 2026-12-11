@@ -266,6 +266,24 @@
     if (bar % 4 === 3 && s >= 8) noise({ freq: 2000 + (s - 8) * 700, ftype: 'highpass', dur: sd * 1.1, gain: 0.025 + (s - 8) * 0.006, t, dest: d });
   }
 
+  // Σχολείο (2.1): ζωηρό, λίγο αγχωμένο — λά ελάσσονα, γρήγορος παλμός
+  TRACKS.school = {
+    bpm: 114,
+    bars: [
+      { bass: 45, pad: [57, 60, 64, 69] }, { bass: 41, pad: [53, 57, 60, 65] },
+      { bass: 48, pad: [55, 60, 64, 67] }, { bass: 43, pad: [55, 59, 62, 67] },
+      { bass: 45, pad: [57, 60, 64, 69] }, { bass: 41, pad: [53, 57, 60, 65] },
+      { bass: 38, pad: [53, 57, 62, 65] }, { bass: 40, pad: [52, 56, 59, 64] }
+    ],
+    arp: [0, 2, 1, 3, 2, 3, 1, 2],
+    melody: [
+      [0, 76, 2], [2, 76, 1], [3, 79, 2], [5, 81, 2], [8, 77, 2], [10, 77, 1], [11, 81, 2], [13, 84, 2],
+      [16, 79, 2], [18, 79, 1], [19, 84, 2], [21, 83, 2], [24, 79, 2], [26, 74, 2], [28, 79, 4],
+      [32, 76, 2], [34, 76, 1], [35, 79, 2], [37, 81, 2], [40, 84, 3], [44, 81, 2], [46, 77, 2],
+      [48, 74, 2], [50, 77, 2], [52, 81, 2], [54, 77, 2], [56, 76, 2], [58, 80, 2], [60, 81, 4]
+    ]
+  };
+
   // Ιαπωνικό (1.2): πεντατονική κλίμακα Hirajoshi (La Σι Ντο Μι Φα), κότο, ταΐκο, σακουχάτσι
   TRACKS.jp = {
     jp: true, bpm: 96,
@@ -321,7 +339,44 @@
     ]
   };
 
+  // Μυστικό δωμάτιο «???»: spooky — χαμηλό drone, δευτέρες/τριτόνος, παλμός, αέρας, μακρινή καμπάνα
+  TRACKS.spooky = {
+    spooky: true, bpm: 56,
+    roots: [38, 38, 37, 38, 36, 38, 37, 34],               // Ρε, Ρε, Ντο#, Ρε, Ντο, Ρε, Ντο#, Σιb
+    pads: [[50, 51], [50, 56], [49, 50], [50, 53], [48, 54], [50, 51], [49, 55], [46, 52]],
+    mel: [[0, 74], [3, 73], [6, 77], [16, 70], [19, 69], [22, 73], [24, 74], [32, 74], [35, 80], [38, 77], [40, 73], [48, 70], [51, 71], [54, 68], [58, 74]]
+  };
+  function scheduleSpooky(tr, step, t) {
+    const sd = 60 / tr.bpm / 2, d = A.musicGain;
+    const bar = Math.floor(step / 8) % tr.roots.length, s = step % 8;
+    if (s === 0) {
+      const f = hz(tr.roots[bar]);
+      tone({ type: 'sawtooth', f0: f, dur: sd * 7.6, gain: 0.07, attack: 1.2, release: 1.2, lp: 260, t, dest: d });
+      tone({ type: 'sawtooth', f0: f * 1.007, dur: sd * 7.6, gain: 0.06, attack: 1.4, release: 1.2, lp: 240, t, dest: d });
+      tone({ type: 'sine', f0: f * 0.5, dur: sd * 7.8, gain: 0.12, attack: 0.9, release: 1.0, t, dest: d });
+      tr.pads[bar].forEach(m => tone({ type: 'sine', f0: hz(m), dur: sd * 7.4, gain: 0.03, attack: 1.8, release: 1.6, lp: 900, t, dest: d }));
+      noise({ freq: 500 + (bar % 3) * 250, ftype: 'bandpass', dur: sd * 7, gain: 0.03, t, dest: d });     // αέρας
+    }
+    // καρδιοχτύπι (αργό)
+    if (s === 0 || s === 4) tone({ type: 'sine', f0: 72, f1: 38, dur: 0.22, gain: s === 0 ? 0.2 : 0.14, t, dest: d });
+    if (s === 1 || s === 5) tone({ type: 'sine', f0: 62, f1: 36, dur: 0.16, gain: 0.1, t, dest: d });
+    // μακρινή καμπάνα (αρμονικά ανώμαλα) κάθε 4 μπάρες
+    if (bar % 4 === 2 && s === 0) {
+      const f = hz(50);
+      [[1, 0.05], [2.76, 0.028], [5.4, 0.015]].forEach(([k, g]) => tone({ type: 'sine', f0: f * k, dur: sd * 7, gain: g, attack: 0.004, release: 2.2, t, dest: d }));
+    }
+    // κρύα νότα μουσικού κουτιού (μικρή δευτέρα / τριτόνος)
+    const ms = step % 64;
+    for (const [ss, m] of tr.mel) if (ss === ms) {
+      tone({ type: 'sine', f0: hz(m), dur: sd * 2.2, gain: 0.05, attack: 0.004, release: 1.3, t, dest: d });
+      tone({ type: 'triangle', f0: hz(m + 12), dur: sd * 1.4, gain: 0.018, attack: 0.003, release: 0.9, t, dest: d });
+    }
+    // ψίθυρος: λεπτός θόρυβος που σβήνει
+    if (s === 6 && bar % 2 === 1) noise({ freq: 5200, ftype: 'highpass', dur: sd * 1.6, gain: 0.012, t, dest: d });
+  }
+
   function scheduleStep(tr, step, t) {
+    if (tr.spooky) return scheduleSpooky(tr, step, t);
     if (tr.tense) return scheduleTense(tr, step, t);
     if (tr.jp) return scheduleJP(tr, step, t);
     const stepDur = 60 / tr.bpm / 2;

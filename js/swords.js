@@ -9,32 +9,50 @@
    ========================================================================== */
 (function () {
   const T = CFG.TILE;
-  const WARN = 1.0, SPEED = 330, LEN = 54;
-  const LANES = { low: 6.65, mid: 6.22, high: 5.5 };   // χαμηλά (πήδα) / μέση (πήδα ή σκύψε) / ψηλά (στάσου όρθια)
+  const WARN = 1.0;
+  // Είδη βλημάτων: katana (1.2) και exam = διαγώνισμα (2.1)
+  const KINDS = {
+    katana: { len: 54, hh: 3, speed: 330, lanes: { low: 6.65, mid: 6.22, high: 5.5 }, spr: () => Sprites.katanaSpr },
+    exam: { len: 30, hh: 6, speed: 300, lanes: { low: 6.7, mid: 6.1, high: 5.5 }, spr: () => Sprites.examSpr }
+  };   // χαμηλά (πήδα) / μέση (πήδα ή σκύψε) / ψηλά (στάσου όρθια)
+
+  // Χάρτινη μπάλα: κυλά/αναπηδά στο πάτωμα προς τα αριστερά (παίζει μόνο στο 2.1)
+  const BALL = { r: 9, speed: 185, period: 0.64, height: 66 };
 
   class Swords {
     // list: [{c, lanes:['low','mid','high'], jit}] — σε ΚΑΘΕ ξεκίνημα/respawn το ύψος
     // (και λίγο η θέση σκανδάλης) επιλέγονται ΤΥΧΑΙΑ, ώστε να μην είναι ποτέ ίδια η σειρά.
-    constructor(list, rand) {
+    constructor(list, rand, kind, balls) {
+      this.K = KINDS[kind] || KINDS.katana;
       this.rand = rand || Math.random;
       this.list = (list || []).map(o => ({ c0: o.c, jit: o.jit === undefined ? 1 : o.jit, lanes: o.lanes || (o.y !== undefined ? [o.y] : ['low', 'mid', 'high']), c: o.c, y: 0, st: 'idle', t: 0, x: 0, w: false }));
+      this.balls = (balls || []).map(o => ({ c0: o.c, jit: o.jit === undefined ? 1 : o.jit, c: o.c, st: 'idle', t: 0, x: 0, ph: 0, w: false }));
       this.pad = 0;   // επιπλέον περιθώριο hitbox (μόνο για τον αυτόματο έλεγχο)
     }
     // fromX: από πού ξεκινά η παίκτρια. Σπαθιά πριν από αυτό το σημείο θεωρούνται "ξοδεμένα".
     reset(fromX) {
       for (const s of this.list) {
         const lane = s.lanes[Math.floor(this.rand() * s.lanes.length)];
-        s.y = (typeof lane === 'number' ? lane : LANES[lane]) * T;
+        s.y = (typeof lane === 'number' ? lane : this.K.lanes[lane]) * T;
         s.c = s.c0 + (this.rand() * 2 - 1) * s.jit;
         s.st = s.c * T >= fromX ? 'idle' : 'done'; s.t = 0; s.w = false;
       }
+      for (const b of this.balls) {
+        b.c = b.c0 + (this.rand() * 2 - 1) * b.jit; b.ph = this.rand();
+        b.st = b.c * T >= fromX ? 'idle' : 'done'; b.t = 0; b.w = false;
+      }
     }
-    clear() { for (const s of this.list) if (s.st === 'warn' || s.st === 'fly') s.st = 'done'; }
-    get any() { return this.list.some(s => s.st === 'warn' || s.st === 'fly'); }
+    ballY(b) {   // κέντρο της μπάλας: αναπηδά με σταθερό ρυθμό
+      const u = (((b.t + b.ph * BALL.period) % BALL.period) + BALL.period) % BALL.period / BALL.period;
+      return 7 * T - BALL.r - 4 * BALL.height * u * (1 - u);
+    }
+    clear() { for (const s of this.list.concat(this.balls)) if (s.st === 'warn' || s.st === 'fly') s.st = 'done'; }
+    get any() { return this.list.concat(this.balls).some(s => s.st === 'warn' || s.st === 'fly'); }
 
     // Επιστρέφει true αν χτύπησε την παίκτρια
     update(dt, p, camX, vw, sfx, canHit) {
       let hit = false;
+      const LEN = this.K.len, HH = this.K.hh, SPEED = this.K.speed;
       const px = p.x + p.w / 2;
       for (const s of this.list) {
         if (s.st === 'idle') {
@@ -45,28 +63,50 @@
         } else if (s.st === 'fly') {
           s.x -= SPEED * dt;
           const pd = this.pad;
-          if (canHit !== false && s.x + 2 - pd < p.x + p.w && s.x + LEN - 4 + pd > p.x && s.y - 3 - pd < p.y + p.h && s.y + 3 + pd > p.y) {
+          if (canHit !== false && s.x + 2 - pd < p.x + p.w && s.x + LEN - 4 + pd > p.x && s.y - HH - pd < p.y + p.h && s.y + HH + pd > p.y) {
             s.st = 'done'; hit = true;
           } else {
             // ξυστά: ήχος σφυρίγματος μία φορά όταν περνά από την παίκτρια
             if (!s.w && s.x < p.x + p.w + 4 && s.x + LEN > p.x) {
               s.w = true;
-              const gap = Math.max(0, p.y - (s.y + 3), (s.y - 3) - (p.y + p.h));
+              const gap = Math.max(0, p.y - (s.y + HH), (s.y - HH) - (p.y + p.h));
               if (gap <= 34 && sfx) sfx('whiz');
             }
             if (s.x < camX - LEN - 40) s.st = 'done';
           }
         }
       }
+      // χάρτινες μπάλες
+      for (const b of this.balls) {
+        if (b.st === 'idle') {
+          if (px >= b.c * T) { b.st = 'warn'; b.t = 0; if (sfx) sfx('blip'); }
+        } else if (b.st === 'warn') {
+          b.t += dt;
+          if (b.t >= WARN) { b.st = 'fly'; b.t = 0; b.x = camX + vw + 24; if (sfx) sfx('whoosh'); }
+        } else if (b.st === 'fly') {
+          b.t += dt; b.x -= BALL.speed * dt;
+          const by = this.ballY(b), R = BALL.r - 1 + this.pad;
+          const nx = Math.max(p.x, Math.min(b.x, p.x + p.w)), ny = Math.max(p.y, Math.min(by, p.y + p.h));
+          const d = Math.hypot(b.x - nx, by - ny);
+          if (canHit !== false && d < R) { b.st = 'done'; hit = true; }
+          else {
+            if (!b.w && b.x < p.x + p.w + 4 && b.x > p.x - 4) { b.w = true; if (d <= BALL.r + 22 && sfx) sfx('whiz'); }
+            if (b.x < camX - 40) b.st = 'done';
+          }
+        }
+      }
       return hit;
     }
 
-    snapshot() { return this.list.map(s => [s.st, s.t, s.x]); }
-    restore(a) { this.list.forEach((s, i) => { s.st = a[i][0]; s.t = a[i][1]; s.x = a[i][2]; }); }
+    snapshot() { return { s: this.list.map(s => [s.st, s.t, s.x]), b: this.balls.map(b => [b.st, b.t, b.x, b.ph]) }; }
+    restore(a) {
+      this.list.forEach((s, i) => { s.st = a.s[i][0]; s.t = a.s[i][1]; s.x = a.s[i][2]; });
+      this.balls.forEach((b, i) => { b.st = a.b[i][0]; b.t = a.b[i][1]; b.x = a.b[i][2]; b.ph = a.b[i][3]; });
+    }
 
     // Στον κόσμο (μέσα στο zoom/κάμερα)
     draw(ctx, camX, yOff) {
-      const spr = Sprites.katanaSpr;
+      const spr = this.K.spr(), LEN = this.K.len;
       for (const s of this.list) {
         if (s.st !== 'fly') continue;
         const x = Math.round(s.x - camX), y = Math.round(s.y + yOff);
@@ -82,13 +122,27 @@
       }
     }
 
+    drawBalls(ctx, camX, yOff, time) {
+      const spr = Sprites.paperBallSpr;
+      if (!spr) return;
+      for (const b of this.balls) {
+        if (b.st !== 'fly') continue;
+        const x = Math.round(b.x - camX), y = Math.round(this.ballY(b) + yOff);
+        // σκιά στο πάτωμα (μικραίνει όσο ανεβαίνει)
+        const h = (7 * T - BALL.r - this.ballY(b)) / BALL.height, sw = Math.round(16 - h * 8);
+        ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect(x - sw / 2, Math.round(7 * T + yOff) - 1, sw, 2);
+        ctx.save(); ctx.translate(x, y); ctx.rotate(-b.t * 7); ctx.drawImage(spr.c, -spr.ax, -spr.ay); ctx.restore();
+      }
+    }
+
     // Στην οθόνη (HUD): προειδοποιήσεις στη δεξιά άκρη
     drawMarkers(ctx, yOff, vw, time) {
-      for (const s of this.list) {
+      const marks = this.list.map(s => ({ s, y: s.y })).concat(this.balls.map(b => ({ s: b, y: 7 * T - BALL.r - 4 })));
+      for (const { s, y: yy } of marks) {
         if (s.st !== 'warn') continue;
         const left = WARN - s.t;
         const blink = Math.floor(s.t * (left < 0.4 ? 18 : 8)) % 2 === 0;
-        const y = Math.round(s.y + yOff);
+        const y = Math.round(yy + yOff);
         // αχνή γραμμή πορείας τις τελευταίες στιγμές
         if (left < 0.55) {
           ctx.fillStyle = 'rgba(255,60,100,0.35)';

@@ -342,8 +342,8 @@
   // Πινακίδα τοπωνυμίου (λευκή με μαύρο πλαίσιο, όπως οι ελληνικές πινακίδες οικισμού)
   S.sign = function (lines) {
     const cfg = CFG.SIGN;
-    const widest = Math.max(...lines.map(l => Font.width(l)));
-    const bw = widest + 14, bh = lines.length * 9 + 9;
+    const widest = Math.ceil(Math.max(...lines.map(l => Font.width(l, 1.5))));
+    const bw = widest + 14, bh = lines.length * 13 + 9;
     const poleH = 34;
     const w = bw + 4, h = bh + poleH + 2;
     const p = new Pix(w, h);
@@ -361,8 +361,8 @@
     p.commit();
     const ctx = p.canvas.getContext('2d');
     lines.forEach((l, i) => {
-      const s = Font.sprite(l, cfg.text, null, 1);
-      ctx.drawImage(s, Math.round(2 + (bw - s.width) / 2) + 0, 5 + i * 9);
+      const s = Font.sprite(l, cfg.text, null, 1.5);
+      ctx.drawImage(s, Math.round(2 + (bw - s.width) / 2) + 0, 5 + i * 13);
     });
     return { c: p.canvas, ax: w / 2, ay: h - 1 };
   };
@@ -889,6 +889,7 @@
       case 'gate': return S.gate();
     }
     if (S.jpDecor) { const r = S.jpDecor(type, seed, opt); if (r) return r; }
+    if (S.schoolDecor) { const r = S.schoolDecor(type, seed, opt); if (r) return r; }
     throw new Error('Άγνωστο decor: ' + type);
   };
   const decorCache = {};
@@ -913,6 +914,8 @@
       if (typeof f === 'function') S.items[k] = f();
     }
     if (S.buildJP) S.buildJP();
+    if (S.buildSchool) S.buildSchool();
+    if (S.buildVoid) S.buildVoid();
   };
 
   S._h = { leafPix, ellMask, trunkPix, blit };

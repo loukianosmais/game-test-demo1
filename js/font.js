@@ -98,11 +98,12 @@
       scale = scale || 1;
       const key = text + '|' + color + '|' + outline + '|' + scale;
       if (cache[key]) return cache[key];
-      const pad = outline ? 1 : 0;
-      const w = Font.width(text, scale) + pad * 2 + (outline ? scale : 0);
-      const h = 7 * scale + pad * 2 + (outline ? scale : 0);
+      const off = outline ? Math.max(1, Math.floor(scale)) : 0, pad = off;
+      const w = Math.ceil(Font.width(text, scale)) + pad * 2 + (outline ? 1 : 0);
+      const h = Math.ceil(7 * scale) + pad * 2 + (outline ? 1 : 0);
       const c = U.canvas(Math.max(1, w), h);
       const x = c.getContext('2d');
+      const R = Math.round;
       const draw = (col, ox, oy) => {
         x.fillStyle = col;
         let cx = pad + ox;
@@ -111,7 +112,10 @@
           const g = glyph(ch);
           if (g) {
             for (let r = 0; r < 7; r++) for (let q = 0; q < 5; q++) {
-              if (g[r][q] === '#') x.fillRect(cx + q * scale, pad + oy + r * scale, scale, scale);
+              if (g[r][q] !== '#') continue;
+              const x0 = R(cx + q * scale), x1 = R(cx + (q + 1) * scale);
+              const y0 = R(pad + oy + r * scale), y1 = R(pad + oy + (r + 1) * scale);
+              x.fillRect(x0, y0, Math.max(1, x1 - x0), Math.max(1, y1 - y0));
             }
           }
           cx += 6 * scale;
@@ -119,7 +123,7 @@
       };
       if (outline) {
         for (const [ox, oy] of [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, 1], [-1, 1], [1, -1]]) {
-          draw(outline, ox * scale + 0, oy * scale + 0);
+          draw(outline, ox * off, oy * off);
         }
       }
       draw(color, 0, 0);

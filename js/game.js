@@ -32,10 +32,11 @@
       this.ev = new SenseiEvent(this);
       this.sen = null; this.camSpeed = 0; this.bounces = 0; this.greetT = 0; this.greetArm = true;
       this.crossImg = null; this.crossT = 0;
-      window.addEventListener('keydown', e => { if (this.ev.active) this.ev.key(e); });
+      window.addEventListener('keydown', e => { if (this.ev.active) this.ev.key(e); else if (this.state === 'prompt' && this.promptKey) this.promptKey(e); });
+      this.room = false; this.mainSnap = null; this.pr = null; this.portalArmed = true; this.xf = null;
     }
     // Πάτημα/άγγιγμα πάνω στον καμβά (συντεταγμένες λογικών pixels)
-    pointer(x, y) { if (this.ev.active) this.ev.pointer(x, y); }
+    pointer(x, y) { if (this.ev.active) this.ev.pointer(x, y); else if (this.state === 'prompt' && this.promptPointer) this.promptPointer(x, y); }
 
     // ----------------------------------------------------------- Οθόνη -----
     setView(w, h) {
@@ -51,15 +52,17 @@
     loadHalf(id, save, opts) {
       const def = Levels[id];
       if (!def) throw new Error('Δεν υπάρχει ημιεπίπεδο ' + id);
+      this.room = false; this.mainSnap = null; this.pr = null; this.xf = null; this.portalArmed = true;
       if (opts && opts.cross && this.world) {   // cross-fade από το προηγούμενο επίπεδο
         const c = U.canvas(this.cv.width, this.cv.height);
         c.getContext('2d').drawImage(this.cv, 0, 0);
         this.crossImg = c; this.crossT = 0;
       }
       this.save = save || this.save || { found: {} };
-      if (!this.save.sensei) this.save.sensei = { solved: false, wrong: [] };
+      this.sk = (def.sensei && def.sensei.key) || 'sensei';
+      if (!this.save[this.sk]) this.save[this.sk] = { solved: false, wrong: [] };
       this.def = def; this.id = id;
-      this.world = new World(def, { found: this.save.found, senseiSolved: this.save.sensei.solved });
+      this.world = new World(def, { found: this.save.found, senseiSolved: this.save[this.sk].solved });
       this.prerenderTerrain();
       this.bd = Backdrop.build(def.theme, this.viewW, this.viewH);
       this.restart(true);
@@ -67,10 +70,12 @@
     }
 
     restart(first) {
+      if (this.room && this.mainSnap) this.restoreMain();
+      this.pr = null; this.xf = null; this.portalArmed = true;
       const w = this.world;
       w.reset();
       this.initSensei();
-      this.swords = new Swords(this.def.swords); this.swords.reset(0);
+      this.swords = new Swords(this.def.swords, null, this.def.projectile, this.def.balls); this.swords.reset(0);
       this.lives = CFG.LIVES;
       this.heartsGot = 0;
       this.p = w.newPlayer();
@@ -90,7 +95,7 @@
       const w = this.world, sn = w.sensei0;
       this.ev.reset(); this.bounces = 0; this.camSpeed = 0; this.greetT = 0;
       if (!sn) { this.sen = null; return; }
-      const solved = !!(this.save.sensei && this.save.sensei.solved);
+      const solved = !!(this.save[this.sk] && this.save[this.sk].solved);
       w.senseiOpen = solved;
       this.sen = solved ? { x: sn.ax, y: sn.ay, mood: 'happy' } : { x: sn.x, y: sn.y, mood: 'idle' };
       this.greetArm = true;
@@ -121,7 +126,7 @@
             const nb = { u: w.renderSolid(tx, ty - 1), d: w.renderSolid(tx, ty + 1), l: w.renderSolid(tx - 1, ty), r: w.renderSolid(tx + 1, ty) };
             let depth = 0;
             for (let k = ty - 1; k >= 0 && w.renderSolid(tx, k) && depth < 3; k--) depth++;
-            x.drawImage((this.def.terrain === 'wood' ? Sprites.terrainTileWood : Sprites.terrainTile)(tx, ty, nb, depth), (tx - s * SW) * T, ty * T);
+            x.drawImage((this.def.terrain === 'wood' ? Sprites.terrainTileWood : this.def.terrain === 'school' ? Sprites.terrainTileSchool : this.def.terrain === 'void' ? Sprites.terrainTileVoid : Sprites.terrainTile)(tx, ty, nb, depth), (tx - s * SW) * T, ty * T);
           }
         }
         this.strips.push({ x: s * SW * T, c });
@@ -187,6 +192,8 @@
         case 'gameover': this.stepGameOver(dt); break;
         case 'win': this.stepWin(dt); break;
         case 'event': this.ev.update(dt); break;
+        case 'prompt': this.stepPrompt(dt); break;
+        case 'xfade': this.stepXfade(dt); break;
       }
     }
 
@@ -217,10 +224,12 @@
             this.addText('ΣΗΜΕΙΟ ΕΛΕΓΧΟΥ', e.ref.x, e.ref.y - 64, '#ffffff', '#6a1f45');
             this.burst(e.ref.x, e.ref.y - 40, 10, ['#ffffff', '#ff8fb6', '#ffd0e2']);
             break;
-          case 'exit': if (this.state === 'play') this.startWin(); break;
+          case 'exit': if (this.state === 'play' && !this.room) this.startWin(); break;
+          case 'portal': if (this.state === 'play') this.onPortal(); break;
         }
         if (this.state !== 'play') break;
       }
+      if (this.def.portal) this.updatePortalArm();
       // ιπτάμενα katana
       if (this.state === 'play' && this.swords && this.swords.update(dt, p, this.camX, this.viewW, n => GameAudio.sfx(n), this.invuln <= 0 && !this.god)) this.hurt('sword');
     }
@@ -228,8 +237,8 @@
     // -------------------------------------------------- Απώλεια ζωής -------
     hurt(cause) {
       const p = this.p;
-      this.lives--;
-      this.lifeShake = 0.7;
+      if (!this.room) this.lives--;     // στο μυστικό δωμάτιο ο θάνατος δεν κοστίζει ζωή
+      this.lifeShake = this.room ? 0 : 0.7;
       this.state = 'dying'; this.stateT = 0; this.cause = cause;
       GameAudio.sfx(this.lives > 0 ? 'hurt' : 'die');
       this.shake = cause !== 'fall' ? 0.3 : 0;
@@ -242,9 +251,9 @@
       const p = this.p, P = CFG.PLAYER;
       p.vy = Math.min(P.maxFall, p.vy + P.gravity * dt);
       p.x += p.vx * dt; p.y += p.vy * dt;
-      const wait = this.lives > 0 ? 1.0 : 1.3;
+      const wait = (this.lives > 0 || this.room) ? 1.0 : 1.3;
       if (this.stateT > wait) {
-        if (this.lives > 0) this.respawn();
+        if (this.lives > 0 || this.room) this.respawn();
         else {
           this.state = 'gameover'; this.stateT = 0;
           this.hooks.showMessage && this.hooks.showMessage(CFG.TEXT.allLivesLost);
@@ -358,6 +367,7 @@
         if (s.x + s.c.width < camX || s.x > camX + vw) continue;
         ctx.drawImage(s.c, Math.round(s.x - camX), yOff);
       }
+      if (this.def.terrain === 'void' && yOff > 0) { ctx.fillStyle = '#0c0716'; ctx.fillRect(0, 0, vw, yOff + 1); }
       // πυγολαμπίδες (νύχτα)
       if (night) this.drawFireflies(ctx, camX);
 
@@ -369,11 +379,14 @@
         if (k.kind === 'ramen') {
           ctx.drawImage(rm.c, Math.round(x - camX), Math.round(k.r * T + yOff + 1));
           this.drawSteam(ctx, k, camX);
-        } else ctx.drawImage(sp.c, Math.round(x - camX), Math.round(k.r * T + yOff + 1));
+        } else if (k.kind === 'pencil') ctx.drawImage(Sprites.pencilSpr.c, Math.round(x - camX), Math.round(k.r * T + yOff + 1));
+        else if (k.kind === 'spikeD') ctx.drawImage(Sprites.spikeDownSpr.c, Math.round(x - camX), Math.round(k.r * T + yOff - 1));
+        else ctx.drawImage(sp.c, Math.round(x - camX), Math.round(k.r * T + yOff + 1));
       }
+      if (this.drawHazards) this.drawHazards(ctx, camX);
       // κινούμενες πλατφόρμες
       for (const pl of w.platforms) {
-        const spr = Sprites.boats[pl.tiles];
+        const spr = (this.def.decorSet === 'school' ? Sprites.carts : Sprites.boats)[pl.tiles];
         if (!spr || pl.x + pl.w < camX - 20 || pl.x > camX + vw + 20) continue;
         ctx.drawImage(spr.c, Math.round(pl.x - camX), Math.round(pl.y + yOff - 1));
       }
@@ -383,6 +396,7 @@
         const spr = (cp.active ? Sprites.flagOn : Sprites.flagOff)[fr];
         ctx.drawImage(spr.c, Math.round(cp.x - camX - spr.ax), Math.round(cp.y - spr.ay + yOff));
       }
+      if (this.drawPortal) this.drawPortal(ctx, camX);
       // sensei
       if (this.sen) this.drawSensei(ctx, camX);
       // καρδιές
@@ -400,7 +414,7 @@
       this.drawPanels(ctx, camX);
       // εφέ event (αύρα, κύμα, ίχνος)
       this.ev.drawWorld(ctx, camX, yOff);
-      if (this.swords) this.swords.draw(ctx, camX, yOff);
+      if (this.swords) { this.swords.draw(ctx, camX, yOff); this.swords.drawBalls(ctx, camX, yOff, this.time); }
       // παίκτρια
       if (this.ev.phase === 'fling') this.ev.drawFlingStar(ctx, camX, yOff);
       else this.drawPlayer(ctx, camX);
@@ -425,6 +439,7 @@
       if (this.swords) this.swords.drawMarkers(ctx, this.yOff, vw, this.time);
       this.drawHUD(ctx);
       this.ev.draw(ctx);
+      if (this.state === 'prompt' && this.drawPrompt) this.drawPrompt(ctx);
       if (this.debug) this.drawDebug(ctx, camX);
       if (this.fade > 0) {
         ctx.fillStyle = `rgba(0,0,0,${this.fade})`;
@@ -441,8 +456,16 @@
     // Κρεμαστοί τοίχοι + χαμηλά δοκάρια (περνάς σκυφτός) + υπόδειξη
     drawPanels(ctx, camX) {
       const w = this.world, yOff = this.yOff, vw = this.viewW;
+      const sch = this.def.decorSet === 'school';
+      // θρανία (στερεά tiles)
+      for (const d of w.desks) {
+        const x = d.c * T - camX;
+        if (x < -T || x > vw) continue;
+        const g = w.grid, l = g[d.r][d.c - 1] === 'D', r = g[d.r][d.c + 1] === 'D', ab = d.r > 0 && g[d.r - 1][d.c] === 'D';
+        ctx.drawImage(Sprites.deskTile(l, r, d.c, d.r, ab), Math.round(x), Math.round(d.r * T + yOff));
+      }
       if (!w.panels.length && !w.beams.length) return;
-      const pt = Sprites.panelTile.c, lip = Sprites.beamLip.c;
+      const pt = (sch ? Sprites.panelTileSchoolSpr : Sprites.panelTile.c || Sprites.panelTile), lip = (sch ? Sprites.beamLipSchoolSpr : Sprites.beamLip.c || Sprites.beamLip);
       const up = Math.ceil(yOff / T);
       for (const q of w.panels) {
         const x = q.c * T - camX;
@@ -460,7 +483,7 @@
         const x = h.c * T - camX;
         if (x < -80 || x > vw + 40) continue;
         const bob = Math.round(Math.sin(this.time * 4) * 2);
-        const sp = Font.sprite(h.text, '#ffffff', '#6a1f45', 1);
+        const sp = Font.sprite(h.text, '#ffffff', '#6a1f45', 1.5);
         const hx = Math.round(x - sp.width / 2), hy = Math.round(5 * T + yOff - 10 + bob);
         ctx.drawImage(sp, hx, hy);
         const ax = Math.round(x), ay = hy + sp.height + 3;
@@ -497,7 +520,7 @@
     }
 
     drawSensei(ctx, camX) {
-      const sn = this.sen, p = this.p, S = Sprites.sensei, yOff = this.yOff;
+      const sn = this.sen, p = this.p, S = Sprites[(this.def.sensei && this.def.sensei.sprite) || 'sensei'], yOff = this.yOff;
       const face = this.world.senseiOpen ? (p.x + p.w / 2 < sn.x ? -1 : 1) : -1;
       const key = sn.mood === 'angry' ? 'angry' : sn.mood === 'happy' ? 'happy' : (Math.floor(this.time * 1.4) % 2 ? 'idle1' : 'idle0');
       const img = S[key][face < 0 ? 'L' : 'R'];
@@ -505,15 +528,15 @@
     }
 
     drawGreeting(ctx, camX) {
-      const sn = this.sen, spr = Font.sprite(CFG.SENSEI.greet, '#2a0a1c', null, 1);
-      const w = spr.width + 12, h = 17;
+      const sn = this.sen, spr = Font.sprite(this.ev.TX.greet, '#2a0a1c', null, 1.5);
+      const w = spr.width + 14, h = spr.height + 10;
       const x = Math.round(sn.x - camX - w / 2), y = Math.round(sn.y - 68 + this.yOff - h - 6 - Math.sin(this.time * 3) * 1.5);
       ctx.globalAlpha = Math.min(1, this.greetT / 0.4);
       ctx.fillStyle = '#2a0a1c'; ctx.fillRect(x, y + 1, w, h - 2); ctx.fillRect(x + 1, y, w - 2, h);
       ctx.fillStyle = '#fffaf0'; ctx.fillRect(x + 1, y + 2, w - 2, h - 4); ctx.fillRect(x + 2, y + 1, w - 4, h - 2);
       ctx.fillStyle = '#2a0a1c'; ctx.fillRect(x + w / 2 - 3, y + h, 6, 1); ctx.fillRect(x + w / 2 - 2, y + h + 1, 4, 1); ctx.fillRect(x + w / 2 - 1, y + h + 2, 2, 1);
       ctx.fillStyle = '#fffaf0'; ctx.fillRect(x + w / 2 - 2, y + h - 1, 4, 1); ctx.fillRect(x + w / 2 - 1, y + h, 2, 1);
-      ctx.drawImage(spr, x + 6, y + 5);
+      ctx.drawImage(spr, x + 7, y + 5);
       ctx.globalAlpha = 1;
     }
     updateGreet(dt) {
@@ -590,6 +613,7 @@
         if (this.lifeShake > 0 && i === this.lives) oy = Math.round(Math.sin(this.lifeShake * 40) * 3);
         ctx.drawImage(img, 8 + i * 32, 8 + oy, img.width * 2, img.height * 2);
       }
+      if (this.room) { this.drawBanner(ctx); return; }
       // καρδιές συλλογής + special
       const total = this.world.hearts0.length;
       const txt = String(this.heartsGot).padStart(2, '0') + '/' + String(total).padStart(2, '0');
@@ -629,8 +653,9 @@
       const a = Math.min(1, t / 0.5, (3.6 - t) / 0.7);
       const vw = this.viewW, sc = vw < 520 ? 2 : 3;
       ctx.globalAlpha = a;
-      const l1 = Font.sprite('ΕΠΙΠΕΔΟ ' + this.id + '  ' + this.def.level, '#ffd0e2', '#2a0a1c', vw < 520 ? 1 : 2);
-      const l2 = Font.sprite(this.def.name, '#ffffff', '#3b0a24', sc);
+      const bn = this.def.banner;
+      const l1 = Font.sprite(bn ? bn[0] : 'ΕΠΙΠΕΔΟ ' + this.id + '  ' + this.def.level, '#ffd0e2', '#2a0a1c', vw < 520 ? 1 : 2);
+      const l2 = Font.sprite(bn ? bn[1] : this.def.name, '#ffffff', '#3b0a24', sc);
       const y = Math.round(this.viewH * 0.2);
       ctx.drawImage(l1, Math.round((vw - l1.width) / 2), y);
       ctx.drawImage(l2, Math.round((vw - l2.width) / 2), y + l1.height + 6);

@@ -8,6 +8,7 @@
     half: CFG.SEQUENCE[0],       // ποιο ημιεπίπεδο παίζει τώρα
     found: {},                   // special items που βρέθηκαν { id: true }
     best: {},                    // καλύτερο σκορ καρδιών ανά ημιεπίπεδο
+    proctor: { solved: false, wrong: [] },   // γρίφος επιτηρητή (2.1)
     sensei: { solved: false, wrong: [] },   // ερώτημα sensei (1.2): λύθηκε; ποιες λάθος απαντήσεις δοκιμάστηκαν
     vol: { music: CFG.AUDIO.music, sfx: CFG.AUDIO.sfx }
   });
