@@ -437,7 +437,7 @@
         if (this.hit(p, { x: s.x - 14, y: s.y - 14, w: 28, h: 28 })) { s.got = true; ev.push({ type: 'special', ref: s }); }
       }
       for (const cp of this.checkpoints) {
-        if (!cp.active && p.x + p.w / 2 >= cp.x - 4 && Math.abs((p.y + p.h) - cp.y) < 120) {
+        if (!cp.active && p.x + p.w / 2 >= cp.x - 4 && (p.swim || Math.abs((p.y + p.h) - cp.y) < 120)) {
           cp.active = true;
           this.spawn = { x: cp.x - p.w / 2, y: cp.y - p.h };
           ev.push({ type: 'checkpoint', ref: cp });
