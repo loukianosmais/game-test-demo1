@@ -27,7 +27,7 @@
   // Κυκλάδες (def.decorSet === 'cyc'): a μπουκαμβίλια, d πόρτα, w παράθυρο, e γλάστρες, t ταβέρνα,
   // O ελιά, J Παναγία, z χαμηλός τοίχος, r άπλωμα, q κάγκελο, o πάσσαλος. f = φραγκοσυκιά (εμπόδιο!),
   // B = σπίτι (στερεό), m = σανίδες μουράγιου (στερεό)
-  const DECOR_CYC = { a: 'bougainvillea', d: 'door', w: 'window', e: 'pots', t: 'taverna', O: 'olive', J: 'panagia', z: 'lowwall', r: 'laundry', q: 'rail', o: 'post', T: 'tavernaFront' };
+  const DECOR_CYC = { a: 'bougainvillea', d: 'door', w: 'window', e: 'pots', t: 'taverna', O: 'olive', J: 'panagia', z: 'lowwall', r: 'laundry', q: 'rail', o: 'post', T: 'tavernaFront', g: 'seaweed', A: 'amphora', x: 'starfish', n: 'shells' };
   // Σχολική τάξη (def.decorSet === 'school')
   const DECOR_SCHOOL = { T: 'bookshelf', J: 'globe', W: 'plant', Z: 'bin', V: 'chair', U: 'locker', I: 'skeleton', X: 'schooldoor' };
 
@@ -74,6 +74,11 @@
         return { ...L, period, rect };
       });
       this.zaps = (def.zaps || []).map(Z => ({ ...Z }));
+      // Θάλασσα (2.2): νερό, μέδουσες, λαγοκέφαλοι, ρεύματα
+      this.water = def.water ? { x0: def.water.c0 * T, y: def.water.y } : null;
+      this.jellies = (def.jellies || []).map(J => ({ ...J }));
+      this.puffers = (def.puffers || []).map(F => ({ ...F }));
+      this.currents = (def.currents || []).map(C => ({ ...C, rect: { x: C.c0 * T, y: C.r0 * T, w: (C.c1 - C.c0 + 1) * T, h: (C.r1 - C.r0 + 1) * T } }));
       this.portal = null;
       if (def.portal) { const w = 36, h = 52, cx = def.portal.c * T, by = def.portal.r * T; this.portal = { x: cx, y: by, rect: { x: cx - w / 2, y: by - h, w, h } }; }
       let specialIdx = 0;
@@ -84,6 +89,7 @@
         else if (ch === 'D') this.desks.push({ c, r });
         else if (ch === 'f') this.spikes.push({ c, r, x: c * T + 6, y: r * T + 9, w: T - 12, h: T - 11, kind: 'cactus' });
         else if (ch === 'p' && def.decorSet !== 'cyc') this.spikes.push({ c, r, x: c * T + 4, y: r * T + 10, w: T - 8, h: T - 12, kind: 'pencil' });
+        else if (ch === 'u') this.spikes.push({ c, r, x: c * T + 7, y: r * T + 15, w: T - 14, h: T - 15, kind: 'urchin' });
         else if (ch === 'v') this.spikes.push({ c, r, x: c * T + 6, y: r * T + 2, w: T - 12, h: T - 14, kind: 'spikeD' });
         else if (ch === 'P') this.start = { c, r };
         else if (ch === 'H') this.hearts0.push({ c, r, x: cx, y: r * T + T / 2 });
@@ -130,14 +136,14 @@
       const s = this.sensei0;
       if (s && !this.senseiOpen && tx === s.c && ty >= s.r - 4 && ty <= s.r) return true;
       const ch = this.grid[ty][tx];
-      return ch === '#' || ch === 'M' || ch === 'D' || ch === 'B' || ch === 'm';
+      return ch === '#' || ch === 'M' || ch === 'D' || ch === 'B' || ch === 'm' || ch === 'G';
     }
     // Για ζωγραφική: κάτω από το χάρτη συνεχίζεται το χώμα
     renderSolid(tx, ty) {
       if (tx < 0 || tx >= this.W) return true;
       if (ty < 0) return this.def.terrain === 'void' && this.grid[0][tx] === '#';
       if (ty >= this.H) { const g = this.grid[this.H - 1][tx]; return g === '#' || g === 'B'; }
-      const g = this.grid[ty][tx]; return g === '#' || g === 'B' || g === 'm';
+      const g = this.grid[ty][tx]; return g === '#' || g === 'B' || g === 'm' || g === 'G';
     }
     surfaceRow(c) {
       for (let r = 0; r < this.H; r++) if (this.grid[r][c] === '#') return r;
@@ -233,6 +239,63 @@
       return { x: s.x, y: s.y, w: P.hitW, h: P.hitH, vx: 0, vy: 0, onGround: false, facing: 1, coyote: 0, buffer: 0, jumping: false, animT: 0, wasAir: false, crouch: false };
     }
 
+    // Μέδουσα: ανεβοκατεβαίνει αργά. Επιστρέφει κέντρο καμπάνας (px)
+    jellyPos(J, t) {
+      const u = 0.5 - 0.5 * Math.cos(((t + (J.phase || 0)) / J.period) * Math.PI * 2);
+      return { x: J.c * T + T / 2 + Math.sin((t + (J.phase || 0)) * 0.9) * 6, y: (J.r0 + (J.r1 - J.r0) * u) * T };
+    }
+    // Λαγοκέφαλος: μικρός → φουσκώνει → μεγάλος με αγκάθια → ξεφουσκώνει. Επιστρέφει {x,y,r,big}
+    pufferState(F, t) {
+      const per = F.period || 3.4, u = (((t + (F.phase || 0)) % per) + per) % per / per;
+      // 0-.42 μικρός, .42-.52 φουσκώνει, .52-.86 μεγάλος, .86-1 ξεφουσκώνει
+      let k = u < 0.42 ? 0 : u < 0.52 ? (u - 0.42) / 0.1 : u < 0.86 ? 1 : 1 - (u - 0.86) / 0.14;
+      const R0 = 7, R1 = F.big || 21;
+      return { x: F.c * T + Math.sin((t + (F.phase || 0)) * 0.7) * (F.dx || 0) * T, y: F.r * T + Math.sin((t + (F.phase || 0)) * 1.1) * (F.dy || 0) * T, r: R0 + (R1 - R0) * k, k };
+    }
+    circleHit(cx, cy, r, b) {
+      const nx = Math.max(b.x, Math.min(cx, b.x + b.w)), ny = Math.max(b.y, Math.min(cy, b.y + b.h));
+      return (cx - nx) * (cx - nx) + (cy - ny) * (cy - ny) < r * r;
+    }
+    // Κολύμπι: ελεύθερη κίνηση 4 κατευθύνσεων με αντίσταση, ήπια βύθιση, ρεύματα
+    swimMove(p, inp, dt, ev) {
+      const SW = CFG.SWIM, wt = this.water;
+      const dx = (inp.right ? 1 : 0) - (inp.left ? 1 : 0), dy = (inp.down ? 1 : 0) - (inp.jumpHeld ? 1 : 0);
+      if (dx) p.facing = dx;
+      const ax = (v, d, max) => {
+        if (d) { v += d * SW.acc * dt; if (Math.abs(v) > max) v = Math.sign(v) * max; }
+        else { const f = SW.drag * dt; v = Math.abs(v) <= f ? 0 : v - Math.sign(v) * f; }
+        return v;
+      };
+      p.vx = ax(p.vx, dx, SW.maxX);
+      p.vy = ax(p.vy, dy, SW.maxY);
+      if (!dy && p.vy < SW.sink) p.vy = Math.min(SW.sink, p.vy + SW.drag * 0.25 * dt);
+      let cx = 0, cy = 0;
+      const box = { x: p.x, y: p.y, w: p.w, h: p.h };
+      for (const C of this.currents) if (this.hit(box, C.rect)) { cx += C.vx || 0; cy += C.vy || 0; }
+      p.cur = (cx || cy) ? 1 : 0;
+      // οριζόντια
+      p.x += (p.vx + cx) * dt;
+      if (p.x < wt.x0 - p.w * 0.5) p.x = wt.x0 - p.w * 0.5;
+      const maxX = this.W * T - p.w; if (p.x > maxX) p.x = maxX;
+      {
+        const ty0 = Math.floor(p.y / T), ty1 = Math.floor((p.y + p.h - 0.01) / T);
+        const tx0 = Math.floor(p.x / T), tx1 = Math.floor((p.x + p.w - 0.01) / T);
+        if (p.vx + cx > 0) { for (let ty = ty0; ty <= ty1; ty++) if (this.solid(tx1, ty)) { p.x = tx1 * T - p.w; p.vx = 0; break; } }
+        else if (p.vx + cx < 0) { for (let ty = ty0; ty <= ty1; ty++) if (this.solid(tx0, ty)) { p.x = (tx0 + 1) * T; p.vx = 0; break; } }
+      }
+      // κατακόρυφη
+      const vyT = p.vy + cy;
+      p.y += vyT * dt;
+      p.onGround = false;
+      {
+        const tx0 = Math.floor(p.x / T), tx1 = Math.floor((p.x + p.w - 0.01) / T);
+        if (vyT > 0) { const ty = Math.floor((p.y + p.h) / T); for (let tx = tx0; tx <= tx1; tx++) if (this.solid(tx, ty)) { p.y = ty * T - p.h; p.vy = Math.min(p.vy, 0); p.onGround = true; break; } }
+        else if (vyT < 0) { const ty = Math.floor(p.y / T); for (let tx = tx0; tx <= tx1; tx++) if (this.solid(tx, ty)) { p.y = (ty + 1) * T; p.vy = Math.max(p.vy, 0); break; } }
+      }
+      // δεν βγαίνει από το νερό: το κεφάλι μόλις πάνω από την επιφάνεια
+      if (p.y < wt.y - 8) { p.y = wt.y - 8; if (p.vy < 0) p.vy = 0; }
+    }
+
     // Κατάσταση laser την ώρα t: 0 σβηστό, 1 προειδοποίηση, 2 ΕΝΕΡΓΟ (σκοτώνει)
     laserState(L, t) {
       const u = (((t + (L.phase || 0)) % L.period) + L.period) % L.period;
@@ -262,6 +325,15 @@
       for (const pl of this.platforms) this.placePlatform(pl);
       if (p.ride) { p.x += p.ride.dx; p.y += p.ride.dy; }
       p.ride = null;
+      // είσοδος στο νερό
+      const wt = this.water;
+      if (wt && !p.swim && p.x + p.w / 2 >= wt.x0 && p.y + p.h * 0.5 > wt.y) {
+        p.swim = true; ev.push('splash');
+        const nh = CFG.SWIM.h; p.y += p.h - nh; p.h = nh; p.crouch = false;
+        p.vy *= 0.3; p.vx *= 0.6; p.onGround = false; p.jumping = false;
+      }
+      if (p.swim) this.swimMove(p, inp, dt, ev);
+      else {
       // σκύψιμο
       if (inp.down && p.onGround && !p.crouch) { p.crouch = true; p.y += p.h - P.crouchH; p.h = P.crouchH; }
       else if (p.crouch && (!inp.down || !p.onGround)) this.tryStand(p);
@@ -344,10 +416,13 @@
           }
         }
       }
+      }
       p.animT += dt;
 
       // --- Γεγονότα κόσμου
-      const box = { x: p.x + 3, y: p.y + 4, w: p.w - 6, h: p.h - 6 };
+      const box = p.swim ? { x: p.x - 3, y: p.y + 2, w: p.w + 6, h: p.h - 4 } : { x: p.x + 3, y: p.y + 4, w: p.w - 6, h: p.h - 6 };
+      for (const J of this.jellies) { const j = this.jellyPos(J, this.time); if (this.circleHit(j.x, j.y, 9, box) || this.hit(box, { x: j.x - 6, y: j.y + 2, w: 12, h: 14 })) { ev.push('hurt:spike'); break; } }
+      for (const F of this.puffers) { const f = this.pufferState(F, this.time); if (this.circleHit(f.x, f.y, f.r - (f.k > 0.5 ? 3 : 2), box)) { ev.push('hurt:spike'); break; } }
       for (const s of this.spikes) if (this.hit(box, s)) { ev.push('hurt:spike'); break; }
       for (const L of this.lasers) if (this.laserState(L, this.time) === 2 && this.hit(box, L.rect)) { ev.push('hurt:spike'); break; }
       for (const Z of this.zaps) if (this.zapHit(Z, box, this.time)) { ev.push('hurt:spike'); break; }
@@ -368,8 +443,8 @@
           ev.push({ type: 'checkpoint', ref: cp });
         }
       }
-      if (this.sensei0 && !this.senseiOpen && p.onGround && p.x + p.w >= this.sensei0.x - 4.5 * T && p.x + p.w < this.sensei0.x) ev.push({ type: 'sensei' });
-      if (this.exit && this.hit(p, { x: this.exit.x - 14, y: this.exit.y - 70, w: 28, h: 70 })) ev.push('exit');
+      if (this.sensei0 && !this.senseiOpen && (p.onGround || p.swim) && p.x + p.w >= this.sensei0.x - 4.5 * T && p.x + p.w < this.sensei0.x) ev.push({ type: 'sensei' });
+      if (this.exit && this.hit(p, this.def.exitGate === 'kaiki' ? { x: this.exit.x - 40, y: this.exit.y - 70, w: 80, h: 140 } : { x: this.exit.x - 14, y: this.exit.y - 70, w: 28, h: 70 })) ev.push('exit');
       return ev;
     }
 

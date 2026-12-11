@@ -917,6 +917,7 @@
     if (S.buildSchool) S.buildSchool();
     if (S.buildVoid) S.buildVoid();
     if (S.buildCyc) S.buildCyc();
+    if (S.buildSea) S.buildSea();
   };
 
   S._h = { leafPix, ellMask, trunkPix, blit };

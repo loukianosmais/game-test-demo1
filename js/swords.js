@@ -13,7 +13,9 @@
   // Είδη βλημάτων: katana (1.2) και exam = διαγώνισμα (2.1)
   const KINDS = {
     katana: { len: 54, hh: 3, speed: 330, lanes: { low: 6.65, mid: 6.22, high: 5.5 }, spr: () => Sprites.katanaSpr },
-    exam: { len: 30, hh: 6, speed: 300, lanes: { low: 6.7, mid: 6.1, high: 5.5 }, spr: () => Sprites.examSpr }
+    exam: { len: 30, hh: 6, speed: 300, lanes: { low: 6.7, mid: 6.1, high: 5.5 }, spr: () => Sprites.examSpr },
+    // καρχαρίας (2.2): τυχαία λωρίδα· aim = πιθανότητα να "σημαδέψει" τη λωρίδα της παίκτριας
+    shark: { len: 60, hh: 7, speed: 345, aim: 0.55, lanes: { a: 4.05, b: 4.95, c: 5.85, d: 6.75, e: 7.65, f: 8.5 }, spr: () => Sprites.sharkSpr, bubbles: true }
   };   // χαμηλά (πήδα) / μέση (πήδα ή σκύψε) / ψηλά (στάσου όρθια)
 
   // Χάρτινη μπάλα: κυλά/αναπηδά στο πάτωμα προς τα αριστερά (παίζει μόνο στο 2.1)
@@ -25,7 +27,7 @@
     constructor(list, rand, kind, balls) {
       this.K = KINDS[kind] || KINDS.katana;
       this.rand = rand || Math.random;
-      this.list = (list || []).map(o => ({ c0: o.c, jit: o.jit === undefined ? 1 : o.jit, lanes: o.lanes || (o.y !== undefined ? [o.y] : ['low', 'mid', 'high']), c: o.c, y: 0, st: 'idle', t: 0, x: 0, w: false }));
+      this.list = (list || []).map(o => ({ c0: o.c, jit: o.jit === undefined ? 1 : o.jit, lanes: o.lanes || (o.y !== undefined ? [o.y] : Object.keys(this.K.lanes)), c: o.c, y: 0, st: 'idle', t: 0, x: 0, w: false }));
       this.balls = (balls || []).map(o => ({ c0: o.c, jit: o.jit === undefined ? 1 : o.jit, c: o.c, st: 'idle', t: 0, x: 0, ph: 0, w: false }));
       this.pad = 0;   // επιπλέον περιθώριο hitbox (μόνο για τον αυτόματο έλεγχο)
     }
@@ -36,6 +38,11 @@
         s.y = (typeof lane === 'number' ? lane : this.K.lanes[lane]) * T;
         s.c = s.c0 + (this.rand() * 2 - 1) * s.jit;
         s.st = s.c * T >= fromX ? 'idle' : 'done'; s.t = 0; s.w = false;
+      }
+      // ποτέ δύο κοντινοί στην ίδια λωρίδα
+      for (let i = 1; i < this.list.length; i++) {
+        const a = this.list[i - 1], b = this.list[i];
+        if (Math.abs(a.c - b.c) < 4 && Math.abs(a.y - b.y) < 20) b.y = a.y > 6 * T ? a.y - 1.8 * T : a.y + 1.8 * T;
       }
       for (const b of this.balls) {
         b.c = b.c0 + (this.rand() * 2 - 1) * b.jit; b.ph = this.rand();
@@ -56,7 +63,14 @@
       const px = p.x + p.w / 2;
       for (const s of this.list) {
         if (s.st === 'idle') {
-          if (px >= s.c * T) { s.st = 'warn'; s.t = 0; if (sfx) sfx('blip'); }
+          if (px >= s.c * T) {
+            s.st = 'warn'; s.t = 0; if (sfx) sfx('blip');
+            if (this.K.aim && this.rand() < this.K.aim) {      // σημαδεύει τη λωρίδα της παίκτριας (όχι αν ήδη πετά άλλος εκεί)
+              const ly = Object.values(this.K.lanes).map(v => v * T), py = p.y + p.h / 2;
+              let best = ly[0]; for (const v of ly) if (Math.abs(v - py) < Math.abs(best - py)) best = v;
+              if (!this.list.some(o => o !== s && (o.st === 'warn' || o.st === 'fly') && Math.abs(o.y - best) < 20)) s.y = best;
+            }
+          }
         } else if (s.st === 'warn') {
           s.t += dt;
           if (s.t >= WARN) { s.st = 'fly'; s.x = camX + vw + 24; if (sfx) sfx('whoosh'); }
@@ -98,9 +112,9 @@
       return hit;
     }
 
-    snapshot() { return { s: this.list.map(s => [s.st, s.t, s.x]), b: this.balls.map(b => [b.st, b.t, b.x, b.ph]) }; }
+    snapshot() { return { s: this.list.map(s => [s.st, s.t, s.x, s.y]), b: this.balls.map(b => [b.st, b.t, b.x, b.ph]) }; }
     restore(a) {
-      this.list.forEach((s, i) => { s.st = a.s[i][0]; s.t = a.s[i][1]; s.x = a.s[i][2]; });
+      this.list.forEach((s, i) => { s.st = a.s[i][0]; s.t = a.s[i][1]; s.x = a.s[i][2]; s.y = a.s[i][3]; });
       this.balls.forEach((b, i) => { b.st = a.b[i][0]; b.t = a.b[i][1]; b.x = a.b[i][2]; b.ph = a.b[i][3]; });
     }
 
@@ -110,6 +124,10 @@
       for (const s of this.list) {
         if (s.st !== 'fly') continue;
         const x = Math.round(s.x - camX), y = Math.round(s.y + yOff);
+        if (this.K.bubbles) {                 // φυσαλίδες πίσω από τον καρχαρία
+          for (let i = 0; i < 6; i++) { const bx = x + LEN + 4 + i * 11, by = y - 4 + ((i * 7 + Math.floor(s.x / 9)) % 9); ctx.fillStyle = i % 2 ? 'rgba(220,245,255,0.75)' : 'rgba(180,225,250,0.55)'; ctx.fillRect(bx, by, 2 + (i % 2), 2 + (i % 2)); }
+          ctx.drawImage(spr.c, x, y - spr.ay); continue;
+        }
         // ίχνος ταχύτητας
         for (let i = 0; i < 4; i++) {
           ctx.globalAlpha = 0.32 - i * 0.07;

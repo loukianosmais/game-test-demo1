@@ -73,6 +73,7 @@
     restart(first) {
       if (this.room && this.mainSnap) this.restoreMain();
       this.pr = null; this.xf = null; this.portalArmed = true;
+      this.sea = null; this._seaGrad = null; if (GameAudio.setUnder) GameAudio.setUnder(false);
       const w = this.world;
       w.reset();
       this.initSensei();
@@ -221,6 +222,7 @@
       for (const e of ev) {
         const type = typeof e === 'string' ? e : e.type;
         switch (type) {
+          case 'splash': this.splash(); break;
           case 'jump': GameAudio.sfx('jump'); this.dust(p.x + p.w / 2, p.y + p.h, 3); break;
           case 'land':
             GameAudio.sfx(this.bounces === 2 ? 'crash' : 'land'); this.dust(p.x + p.w / 2, p.y + p.h, this.bounces === 2 ? 10 : 4);
@@ -243,6 +245,7 @@
       }
       if (this.def.portal) this.updatePortalArm();
       if (this.cats) this.cats.update(dt, p);
+      if (this.world.water) this.updateSea(dt);
       // ιπτάμενα katana
       if (this.state === 'play' && this.swords && this.swords.update(dt, p, this.camX, this.viewW, n => GameAudio.sfx(n), this.invuln <= 0 && !this.god)) this.hurt('sword');
     }
@@ -361,6 +364,7 @@
         ctx.translate(fx, fy + (ayT - fy) * e); ctx.scale(z, z); ctx.translate(-fx, -fy);
       }
       Backdrop.draw(ctx, this.bd, camX, this.time);
+      if (w.water) this.drawSeaBack(ctx, camX);
 
       const view0 = camX - 140, view1 = camX + vw + 140;
       // διακοσμητικά πίσω από το έδαφος
@@ -393,11 +397,13 @@
           ctx.drawImage(rm.c, Math.round(x - camX), Math.round(k.r * T + yOff + 1));
           this.drawSteam(ctx, k, camX);
         } else if (k.kind === 'pencil') ctx.drawImage(Sprites.pencilSpr.c, Math.round(x - camX), Math.round(k.r * T + yOff + 1));
+        else if (k.kind === 'urchin') ctx.drawImage(Sprites.urchinSpr.c, Math.round(x - camX), Math.round(k.r * T + yOff + 10));
         else if (k.kind === 'cactus') ctx.drawImage(Sprites.cactusSpr.c, Math.round(x - camX), Math.round(k.r * T + yOff));
         else if (k.kind === 'spikeD') ctx.drawImage(Sprites.spikeDownSpr.c, Math.round(x - camX), Math.round(k.r * T + yOff - 1));
         else ctx.drawImage(sp.c, Math.round(x - camX), Math.round(k.r * T + yOff + 1));
       }
       if (this.cats) this.cats.draw(ctx, camX, yOff, this.time);
+      if (w.water) this.drawSea(ctx, camX);
       if (this.drawHazards) this.drawHazards(ctx, camX);
       // κινούμενες πλατφόρμες
       for (const pl of w.platforms) {
@@ -448,6 +454,7 @@
       }
       ctx.globalAlpha = 1;
       if (this.sen && this.greetT > 0) this.drawGreeting(ctx, camX);
+      if (w.water) this.drawSeaFront(ctx, camX);
       ctx.restore();
 
       if (this.def.theme === 'day') this.drawPetals(ctx);
@@ -602,6 +609,7 @@
 
     drawPlayer(ctx, camX) {
       const p = this.p, S = Sprites.player;
+      if (p.swim && this.state !== 'dying') return this.drawSwimmer(ctx, camX);
       let key = 'idle0';
       if (this.state === 'dying' || (this.ev.phase === 'wave' && this.ev.hit)) key = 'hurt';
       else if (p.crouch) key = 'crouch';

@@ -119,6 +119,11 @@
       tone({ type: 'sine', f0: 1320, dur: 0.32, gain: 0.12, t: t + 0.12 });
       tone({ type: 'sine', f0: 2640, dur: 0.2, gain: 0.04, t: t + 0.12 });
     },
+    splash() {
+      noise({ freq: 900, dur: 0.35, gain: 0.12 });
+      noise({ freq: 2600, ftype: 'highpass', dur: 0.18, gain: 0.05 });
+      tone({ type: 'sine', f0: 380, f1: 120, dur: 0.25, gain: 0.06 });
+    },
     click() { tone({ type: 'square', f0: 700, dur: 0.03, gain: 0.04 }); },
     correct() {
       const t = A.ctx.currentTime;

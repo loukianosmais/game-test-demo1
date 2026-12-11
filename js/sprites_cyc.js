@@ -23,6 +23,7 @@
     const h = (x, y, s) => U.hash((wx0 + x) >> 1, (wy0 + y) >> 1, s);
     const top = !nb.u;
     if (ch === 'B') style = 'house';
+    if (ch === 'G') style = 'rock';
     for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) {
       const n = h(x, y, 5), wx = wx0 + x, wy = wy0 + y;
       let col;
@@ -340,8 +341,8 @@
     p.outline(c32('#7f8aab'));
     return { c: p.commit(), ax: 16, ay: h - 1 };
   };
-  S.pierPost = function () {
-    const w = 10, h = 76, p = new Pix(w, h);
+  S.pierPost = function (hh) {
+    const w = 10, h = hh || 76, p = new Pix(w, h);
     p.rect(1, 0, 8, h, WOOD[1]); p.rect(1, 0, 2, h, WOOD[3]); p.rect(7, 0, 2, h, WOOD[0]);
     for (let y = 6; y < h; y += 9) p.rect(1, y, 8, 1, WOOD[0]);
     p.outline(c32('#2b170c'));
@@ -436,7 +437,7 @@
   const DECOR = {
     bougainvillea: (s) => S.bougainvillea(s), door: (s) => S.blueDoor(s), window: (s) => S.shutterWindow(s),
     pots: (s) => S.flowerPots(s), taverna: (s) => S.tavernaTable(s), olive: (s, o) => S.olive(s, (o && o.size) || 1),
-    panagia: () => S.panagia(), tavernaFront: (s) => S.tavernaFront(s), lowwall: () => S.stoneWallLow(), laundry: (s) => S.clothesLine(s), rail: () => S.railing(), post: () => S.pierPost()
+    panagia: () => S.panagia(), tavernaFront: (s) => S.tavernaFront(s), lowwall: () => S.stoneWallLow(), laundry: (s) => S.clothesLine(s), rail: () => S.railing(), post: () => S.pierPost(200)
   };
   S.cycDecor = function (type, seed, opt) { const f = DECOR[type]; return f ? f(seed || 1, opt) : null; };
 

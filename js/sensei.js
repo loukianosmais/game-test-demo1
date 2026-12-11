@@ -178,6 +178,11 @@
       GameAudio.playMusic(g.def.music);
       g.burst(g.sen.x, g.sen.y - 30, 18, ['#ffe27a', '#ffffff', '#ff8fb6', '#ffd0e2']);
       this.to = { x: sn.ax, y: sn.ay };
+      if (this.TX.carry) {          // το δελφίνι την παίρνει στην πλάτη του και την πάει μπροστά
+        this.phase = 'carry'; this.t = 0;
+        this.pfrom = { x: g.p.x, y: g.p.y };
+        g.p.vx = g.p.vy = 0;
+      }
     }
 
     // ---------------------------------- Λάθος: κύμα ενέργειας και εκτόξευση --
@@ -190,7 +195,7 @@
       this.blasted = false;
     }
     launch() {
-      const g = this.g, p = g.p, sp = g.world.startSpawn();
+      const g = this.g, p = g.p, sp = this.TX.toCheckpoint ? g.world.spawn : g.world.startSpawn();
       this.launched = true;
       this.fling = { t: 0, dur: 1.55, x0: p.x, y0: p.y, x1: sp.x, y1: sp.y };
       this.phase = 'fling'; this.zoomTarget = 0;
@@ -206,7 +211,7 @@
       if (window.Input) Input.clear();
       if (this.finishRoom) { this.finishRoom = false; g.completeRoom(); return; }
       GameAudio.playMusic(g.def.music);
-      if (bounce) { g.bounces = 2; if (g.swords) { g.swords.clear(); g.swords.reset(0); } }
+      if (bounce) { g.bounces = 2; if (g.swords) { g.swords.clear(); g.swords.reset(this.TX.toCheckpoint ? g.p.x + g.p.w / 2 : 0); } }
     }
 
     // ------------------------------------------------------- Ενημέρωση ------
@@ -231,6 +236,21 @@
           g.sen.x = this.from.x + (this.to.x - this.from.x) * e;
           g.sen.y = this.from.y + (this.to.y - this.from.y) * e - Math.sin(Math.PI * u) * 46;
           if (u >= 1) { this.phase = 'zoomout'; this.zoomTarget = 0; g.sen.y = this.to.y; GameAudio.sfx('checkpoint'); }
+          break;
+        }
+        case 'carry': {
+          const u = Math.min(1, this.t / 2.4), e = u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
+          if (u < 0.12) {           // πρώτα πηγαίνει από κάτω της
+            const k = u / 0.12;
+            g.sen.x = this.from.x + (this.pfrom.x + g.p.w / 2 - this.from.x) * k; g.sen.y = this.from.y + (this.pfrom.y + 45 - this.from.y) * k;
+          } else {
+            const k = (e - 0.03) / 0.97, x0 = this.pfrom.x + g.p.w / 2;
+            g.sen.x = x0 + (this.to.x - x0) * k;
+            g.sen.y = (this.pfrom.y + 45) + (this.to.y - this.pfrom.y - 45) * k - Math.sin(Math.PI * k) * 26;
+            g.p.x = g.sen.x - g.p.w / 2 + 2; g.p.y = g.sen.y - 45; g.p.facing = 1; g.p.vx = 60;
+            if (Math.random() < 0.5) g.particles.push({ x: g.sen.x - 30, y: g.sen.y - 22 + Math.random() * 10, vx: -40, vy: -20, g: -30, t: 0, life: 0.6, s: 2, c: '#e6f6ff' });
+          }
+          if (u >= 1) { g.p.vx = 0; this.phase = 'zoomout'; this.zoomTarget = 0; GameAudio.sfx('checkpoint'); }
           break;
         }
         case 'zoomout': if (this.zoom <= 0.001) this.finish(false); break;

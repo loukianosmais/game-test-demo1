@@ -320,7 +320,7 @@
     wireMenu();
 
     const game = new Game(cv, {
-      onComplete, special: onSpecial, showMessage, hideMessage, hudRight, hasNext,
+      onComplete, special: onSpecial, showMessage, hideMessage, hudRight, hasNext, toast: (t, ms) => toast(t, null, ms),
       save: () => Save.write()
     });
     Boot.game = game;
