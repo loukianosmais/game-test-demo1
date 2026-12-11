@@ -32,11 +32,11 @@
       this.ev = new SenseiEvent(this);
       this.sen = null; this.camSpeed = 0; this.bounces = 0; this.greetT = 0; this.greetArm = true;
       this.crossImg = null; this.crossT = 0;
-      window.addEventListener('keydown', e => { if (this.ev.active) this.ev.key(e); else if (this.state === 'prompt' && this.promptKey) this.promptKey(e); });
+      window.addEventListener('keydown', e => { if (this.ev.active) this.ev.key(e); else if (this.state === 'prompt' && this.promptKey) this.promptKey(e); else if (this.state === 'note') this.noteKey(e); });
       this.room = false; this.mainSnap = null; this.pr = null; this.portalArmed = true; this.xf = null;
     }
     // Πάτημα/άγγιγμα πάνω στον καμβά (συντεταγμένες λογικών pixels)
-    pointer(x, y) { if (this.ev.active) this.ev.pointer(x, y); else if (this.state === 'prompt' && this.promptPointer) this.promptPointer(x, y); }
+    pointer(x, y) { if (this.ev.active) this.ev.pointer(x, y); else if (this.state === 'prompt' && this.promptPointer) this.promptPointer(x, y); else if (this.state === 'note') this.closeNote(); }
 
     // ----------------------------------------------------------- Οθόνη -----
     setView(w, h) {
@@ -206,6 +206,7 @@
         case 'win': this.stepWin(dt); break;
         case 'event': this.ev.update(dt); break;
         case 'prompt': this.stepPrompt(dt); break;
+        case 'note': this.stepNote(dt); break;
         case 'xfade': this.stepXfade(dt); break;
       }
     }
@@ -303,8 +304,9 @@
       this.save.found[s.id] = true;
       this.world.found[s.id] = true;
       this.burst(s.x, s.y, 22, ['#ffe27a', '#ffffff', '#ffb347', '#ff8fb6']);
-      if (this.hooks.special) this.hooks.special(s.id, CFG.ITEMS[s.id]);
+      if (this.hooks.special && !CFG.ITEMS[s.id].note) this.hooks.special(s.id, CFG.ITEMS[s.id]);
       if (this.hooks.save) this.hooks.save();
+      if (CFG.ITEMS[s.id].note) this.openNote(s.id);
     }
 
     // ------------------------------------------------ Τέλος ημιεπιπέδου ----
@@ -462,6 +464,7 @@
       this.drawHUD(ctx);
       this.ev.draw(ctx);
       if (this.state === 'prompt' && this.drawPrompt) this.drawPrompt(ctx);
+      if (this.state === 'note') this.drawNote(ctx);
       if (this.debug) this.drawDebug(ctx, camX);
       if (this.fade > 0) {
         ctx.fillStyle = `rgba(0,0,0,${this.fade})`;

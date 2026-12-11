@@ -15,7 +15,7 @@
     katana: { len: 54, hh: 3, speed: 330, lanes: { low: 6.65, mid: 6.22, high: 5.5 }, spr: () => Sprites.katanaSpr },
     exam: { len: 30, hh: 6, speed: 300, lanes: { low: 6.7, mid: 6.1, high: 5.5 }, spr: () => Sprites.examSpr },
     // καρχαρίας (2.2): τυχαία λωρίδα· aim = πιθανότητα να "σημαδέψει" τη λωρίδα της παίκτριας
-    shark: { len: 60, hh: 7, speed: 345, aim: 0.55, lanes: { a: 4.05, b: 4.95, c: 5.85, d: 6.75, e: 7.65, f: 8.5 }, spr: () => Sprites.sharkSpr, bubbles: true }
+    shark: { len: 60, hh: 7, speed: 430, aim: 0.75, lanes: { a: 4.05, b: 4.95, c: 5.85, d: 6.75, e: 7.65, f: 8.5 }, spr: () => Sprites.sharkSpr, bubbles: true }
   };   // χαμηλά (πήδα) / μέση (πήδα ή σκύψε) / ψηλά (στάσου όρθια)
 
   // Χάρτινη μπάλα: κυλά/αναπηδά στο πάτωμα προς τα αριστερά (παίζει μόνο στο 2.1)

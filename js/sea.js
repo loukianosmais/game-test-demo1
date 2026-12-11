@@ -24,10 +24,15 @@
       f.y += Math.sin(this.time * 1.3 + f.ph) * 8 * dt;
       if (Math.random() < 0.002) f.dir = -f.dir;
       f.y = U.clamp(f.y, w.water.y + 14, 8.4 * T);
+      // μένουν μέσα στο νερό: γυρίζουν πίσω στον τοίχο του μόλου, στο τέλος και στους βράχους
+      const lo = w.water.x0 + 24, hi = w.W * T - 24;
+      if (f.x < lo) { f.x = lo; f.dir = 1; } else if (f.x > hi) { f.x = hi; f.dir = -1; }
+      if (w.solid(Math.floor((f.x + f.dir * 8) / T), Math.floor(f.y / T))) f.dir = -f.dir;
     }
     const tu = S.turtle;
     tu.x += tu.dir * 18 * dt; tu.y = w.water.y + 60 + Math.sin(this.time * 0.6) * 24;
     if (Math.random() < 0.0015) tu.dir = -tu.dir;
+    if (tu.x < w.water.x0 + 60) tu.dir = 1; else if (tu.x > w.W * T - 60) tu.dir = -1;
     // φυσαλίδες από την Αγγελική
     if (p.swim && Math.random() < (Math.abs(p.vx) + Math.abs(p.vy) > 60 ? 0.22 : 0.06)) S.bub.push({ x: px + p.facing * 9, y: p.y + 4, t: 0, s: Math.random() < 0.3 ? 3 : 2 });
     for (const b of S.bub) { b.t += dt; b.y -= (30 + b.s * 8) * dt; b.x += Math.sin(b.t * 8) * 0.4; }
@@ -141,6 +146,52 @@
     }
   };
 
+  // ------------------------------------ Μήνυμα σε μπουκάλι (σημείωμα) ------
+  G.openNote = function (id) {
+    const it = CFG.ITEMS[id];
+    this.note = { id, t: 0, title: it.noteTitle || it.name, lines: it.note };
+    this.state = 'note'; this.pendingJump = false;
+    if (this.swords) this.swords.clear();
+    if (window.Input) Input.clear();
+    GameAudio.duck && GameAudio.duck(true);
+  };
+  G.closeNote = function () {
+    if (!this.note || this.note.t < 0.9) return;
+    const id = this.note.id; this.note = null;
+    this.state = 'play'; this.inputLock = 0.3; this.pendingJump = false; this.invuln = Math.max(this.invuln, 1.2);
+    if (window.Input) Input.clear();
+    GameAudio.duck && GameAudio.duck(false);
+    GameAudio.sfx('click');
+    if (this.hooks.special) this.hooks.special(id, CFG.ITEMS[id]);
+  };
+  G.noteKey = function (e) {
+    if (['Enter', 'Space', 'KeyW', 'ArrowUp', 'Escape', 'NumpadEnter'].includes(e.code)) { e.preventDefault(); this.closeNote(); }
+  };
+  G.stepNote = function (dt) {
+    this.note.t += dt;
+    if (this.pendingJump) { this.pendingJump = false; this.closeNote(); }
+  };
+  G.drawNote = function (ctx) {
+    const n = this.note, vw = this.viewW, vh = this.viewH, a = Math.min(1, n.t / 0.35);
+    ctx.fillStyle = `rgba(6,18,40,${0.62 * a})`; ctx.fillRect(0, 0, vw, vh);
+    const sc = vw < 420 ? 1 : 1.5, LH = Math.round(11 * sc), maxW = Math.min(vw - 40, 440);
+    // αναδίπλωση γραμμών
+    const words = [], out = [];
+    for (const par of n.lines) { let line = ''; for (const wd of par.split(' ')) { const t = line ? line + ' ' + wd : wd; if (Font.width(t, sc) > maxW - 28 && line) { out.push(line); line = wd; } else line = t; } out.push(line); out.push(''); }
+    out.pop();
+    const bw = maxW, bh = 50 + out.length * LH + 26, bx = Math.round((vw - bw) / 2), by = Math.round((vh - bh) / 2 + (1 - a) * 20);
+    ctx.globalAlpha = a;
+    ctx.fillStyle = '#5a3a1a'; ctx.fillRect(bx - 2, by - 2, bw + 4, bh + 4);
+    ctx.fillStyle = '#f2e2b8'; ctx.fillRect(bx, by, bw, bh);
+    ctx.fillStyle = '#e4cc94'; for (let y = by + 6; y < by + bh - 4; y += 7) ctx.fillRect(bx + 8, y, bw - 16, 1);
+    ctx.fillStyle = '#c9ad74'; ctx.fillRect(bx, by, bw, 3); ctx.fillRect(bx, by + bh - 3, bw, 3);
+    const t = Font.sprite(n.title, '#6a2a14', null, sc);
+    ctx.drawImage(t, Math.round(vw / 2 - t.width / 2), by + 14);
+    out.forEach((ln, i) => { if (!ln) return; const s = Font.sprite(ln, '#2a1a0a', null, sc); ctx.drawImage(s, Math.round(vw / 2 - s.width / 2), by + 40 + i * LH); });
+    if (n.t > 0.9 && Math.floor(n.t * 2) % 2 === 0) { const h = Font.sprite('ΑΛΜΑ Ή ΑΓΓΙΓΜΑ ΓΙΑ ΣΥΝΕΧΕΙΑ', '#8a6a3a', null, 1); ctx.drawImage(h, Math.round(vw / 2 - h.width / 2), by + bh - 16); }
+    ctx.globalAlpha = 1;
+  };
+
   // -------------------------------------------- Η Αγγελική κολυμπά ---------
   G.drawSwimmer = function (ctx, camX) {
     const p = this.p, S = Sprites.player;
@@ -151,11 +202,11 @@
     if (this.state === 'win') alpha = U.clamp(1 - (this.stateT - 0.5) / 0.7, 0, 1);
     ctx.save(); ctx.globalAlpha = alpha;
     if (moving) {
-      // οριζόντια: η εικόνα τρεξίματος γυρισμένη 90° (κεφάλι προς τα εμπρός) = κροέ
-      const key = 'run' + (Math.floor(p.animT * 9) % 4), img = S[key][p.facing >= 0 ? 'R' : 'L'];
-      const tilt = U.clamp(-p.vy / 400, -0.35, 0.35) * p.facing;
-      ctx.translate(cx, cy); ctx.rotate(p.facing * Math.PI / 2 - tilt);
-      ctx.drawImage(img, -16, -Math.round(img.height / 2) - 2);
+      // κροέ: σχέδιο κολύμβησης με 4 καρέ, ελαφριά κλίση όταν ανεβαίνει/κατεβαίνει
+      const sp = Math.hypot(p.vx, p.vy), img = Sprites.swim[Math.floor(p.animT * (5 + sp / 40)) % 4][p.facing >= 0 ? 'R' : 'L'];
+      const tilt = U.clamp(p.vy / 300, -0.45, 0.45) * p.facing;
+      ctx.translate(cx, cy); ctx.rotate(tilt);
+      ctx.drawImage(img, -22, -12);
     } else {
       const img = S[Math.floor(this.time * 2.4) % 2 ? 'idle1' : 'idle0'][p.facing >= 0 ? 'R' : 'L'];
       ctx.drawImage(img, cx - 16, cy - img.height + 12 + Math.round(Math.sin(this.time * 3) * 1.5));

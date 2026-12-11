@@ -156,10 +156,19 @@
     const w = 128, h = 92, p = new Pix(w, h), wl = 78;
     const WD = R(['#4a2c18', '#6e4627', '#9a6a3a', '#c79a5c']);
     // κατάρτι, σημαία
-    p.rect(62, 6, 3, 60, WD[1]); p.rect(62, 6, 1, 60, WD[3]);
-    p.rect(65, 8, 16, 10, c32('#1d58b8'));
-    for (let y = 8; y < 18; y += 2) p.rect(65, y, 16, 1, (y / 2) % 2 ? c32('#ffffff') : c32('#1d58b8'));
-    p.rect(65, 8, 7, 5, c32('#1d58b8')); p.rect(67, 10, 3, 1, c32('#ffffff')); p.rect(68, 9, 1, 3, c32('#ffffff'));
+    p.rect(62, 0, 3, 66, WD[1]); p.rect(62, 0, 1, 66, WD[3]); p.rect(61, 0, 5, 2, c32('#f2c14e'));
+    // ελληνική σημαία: 9 λωρίδες (μπλε πρώτη), καντόνι με λευκό σταυρό
+    const FB = c32('#0d5eaf'), FW = c32('#ffffff'), fx = 65, fy = 2, sh = 3, fw = 40;
+    for (let i = 0; i < 9; i++) for (let x = 0; x < fw; x++) {
+      const wave = Math.round(Math.sin(x * 0.22) * 1.2);
+      p.rect(fx + x, fy + i * sh + wave, 1, sh, i % 2 ? FW : FB);
+    }
+    for (let x = 0; x < 15; x++) {
+      const wave = Math.round(Math.sin(x * 0.22) * 1.2);
+      p.rect(fx + x, fy + wave, 1, 15, FB);
+      if (x === 6 || x === 7 || x === 8) p.rect(fx + x, fy + wave, 1, 15, FW);
+      p.rect(fx + x, fy + 6 + wave, 1, 3, FW);
+    }
     // καμπίνα
     p.rect(40, 44, 30, 20, c32('#f4f1ea')); p.rect(40, 44, 30, 3, c32('#1d58b8')); p.rect(44, 50, 7, 6, c32('#7fb4e8')); p.rect(56, 50, 7, 6, c32('#7fb4e8'));
     // γάστρα με ανυψωμένη πλώρη και πρύμνη
@@ -217,7 +226,62 @@
     return { c: p.commit(), ax: 11, ay: h - 1 };
   };
 
+  // ------------------------------------------- Η Αγγελική κολυμπά (κροέ) ---
+  // Οριζόντιο σώμα, κεφάλι μπροστά (δεξιά), μαλλιά που ακολουθούν, χέρια που κάνουν
+  // απλωτές και πόδια που χτυπούν. f = 0..3
+  function swimmer(f) {
+    const w = 44, h = 24, p = new Pix(w, h);
+    const HA = R(['#22120a', '#3b2214', '#5a361f', '#7d4d2b']), SK = R(['#c28660', '#dea67f', '#f0c49f']);
+    const TOP = R(['#0b0b10', '#17171f', '#262633', '#383848']), JE = R(['#1f4380', '#2f5fa8', '#4580c8', '#6aa0e0']);
+    const shoe = c32('#15151b'), cy = 12;
+    const kick = [0, 2, 0, -2][f];
+    // πόδια (το ένα πάνω, το άλλο κάτω, εναλλάξ)
+    const legs = [[cy - 3 - kick * 0.5, JE[2]], [cy + 1 + kick * 0.5, JE[1]]];
+    for (const [ly, col] of legs) {
+      for (let x = 5; x < 18; x++) { const yy = Math.round(ly + (18 - x) * (ly < cy ? -0.04 : 0.04) * kick); p.rect(x, yy, 1, 3, col); p.set(x, yy, JE[3]); }
+      p.rect(2, Math.round(ly) - (ly < cy ? kick > 0 ? 1 : 0 : 0), 4, 3, shoe);
+    }
+    // κορμός (μαύρη μπλούζα)
+    p.ellipse(22, cy, 7, 4.6, 0, (x, y, u, v) => v < -0.4 ? TOP[3] : v > 0.4 ? TOP[0] : TOP[1]);
+    // πίσω χέρι (κατά μήκος του σώματος)
+    const back = [[25, cy + 3, 17, cy + 5], [25, cy + 3, 20, cy + 6], [25, cy + 3, 30, cy + 6], [25, cy + 3, 18, cy + 6]][f];
+    p.line(back[0], back[1], back[2], back[3], SK[0]);
+    // μπροστινό χέρι (απλωτή) — ζωγραφίζεται ΠΙΣΩ από το κεφάλι
+    const fr = [[28, cy + 1, 43, cy + 1], [28, cy - 2, 31, cy - 10], [27, cy + 2, 20, cy + 8], [28, cy - 2, 39, cy - 8]][f];
+    p.line(fr[0], fr[1], fr[2], fr[3], SK[1]); p.line(fr[0], fr[1] + 1, fr[2], fr[3] + 1, SK[0]);
+    p.rect(fr[2] - 1, fr[3] - 1, 2, 2, SK[2]);
+    // μαλλιά που απλώνονται πίσω πάνω στην πλάτη
+    for (let i = 0; i < 13; i++) { const x = 29 - i, y = cy - 5 + Math.round(Math.sin(i * 0.7 + f * 1.4) * 1.2); p.rect(x, y, 1, 3 - (i > 9 ? 1 : 0), i % 3 ? HA[1] : HA[2]); }
+    // κεφάλι (στρογγυλό, πρόσωπο προς τα εμπρός)
+    p.ellipse(34, cy - 1, 5.6, 5.6, 0, (x, y, u, v) => (u > 0.2 && v < -0.2) ? SK[2] : v > 0.5 ? SK[0] : SK[1]);
+    p.ellipse(32, cy - 4, 5.6, 3.6, 0, (x, y, u, v) => x > 36 ? 0 : v < -0.3 ? HA[3] : HA[1]);      // μαλλιά στην κορυφή/πίσω
+    p.rect(28, cy - 3, 3, 6, HA[1]);
+    // γυαλιά, μάτι, στόμα, ρουζ
+    p.rect(35, cy - 3, 4, 3, c32('#121218')); p.rect(36, cy - 2, 2, 1, c32('#f1e2d6')); p.set(37, cy - 2, c32('#2a1a1a'));
+    p.set(39, cy - 2, c32('#121218'));
+    p.rect(37, cy + 2, 2, 1, c32('#c2506a'));
+    p.set(35, cy + 1, c32('#f4a39f'));
+    p.outline(c32('#1a0d12'));
+    return p.commit();
+  }
+
+  // --------------------------------- Μπουκάλι με μήνυμα (special, θάλασσα) ---
+  S.bottle = function () {
+    const w = 32, h = 16, p = new Pix(w, h);
+    const GL = R(['#1e6a5a', '#2f9a80', '#5cc8a8', '#b8f0dc']);
+    p.ellipse(12, 8, 10, 5.5, 0, (x, y, u, v) => v < -0.4 ? GL[3] : v > 0.45 ? GL[0] : GL[1]);
+    p.rect(21, 6, 6, 4, GL[1]); p.rect(21, 6, 6, 1, GL[3]);
+    p.rect(27, 5, 3, 6, c32('#a8743a')); p.rect(27, 5, 1, 6, c32('#d8a868'));
+    // το χαρτάκι μέσα
+    p.rect(6, 6, 11, 4, c32('#f2e2b8')); p.rect(6, 6, 11, 1, c32('#fff6dc')); p.rect(8, 8, 7, 1, c32('#b89a60'));
+    p.rect(17, 7, 4, 2, c32('#c0392b'));
+    p.set(5, 4, c32('#ffffff')); p.set(6, 4, c32('#ffffff'));
+    p.outline(c32('#0e2e28'));
+    return { c: p.commit(), ax: 16, ay: 8 };
+  };
+
   S.buildSea = function () {
+    S.swim = [0, 1, 2, 3].map(f => { const r = swimmer(f); return { R: r, L: U.mirror(r) }; });
     S.urchinSpr = S.urchin();
     S.jellyFrames = [jelly(0), jelly(1)];
     S.pufferSmallSpr = S.pufferSmall(); S.pufferBigSpr = S.pufferBig();
