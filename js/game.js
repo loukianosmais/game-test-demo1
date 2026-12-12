@@ -79,7 +79,7 @@
       w.reset();
       this.initSensei();
       this.swords = new Swords(this.def.swords, null, this.def.projectile, this.def.balls); this.swords.reset(0);
-      this.lives = CFG.LIVES;
+      this.lives = CFG.LIVES; this.lifeBank = 0;
       this.heartsGot = 0;
       this.p = w.newPlayer();
       if (this.def.cats) this.cats = new Cats(w, this.def.cats);
@@ -190,6 +190,7 @@
       for (const q of this.texts) { q.t += dt; q.y -= 22 * dt; }
       this.texts = this.texts.filter(q => q.t < q.life);
       if (this.shake > 0) this.shake -= dt;
+      if (this.lifeGain > 0) this.lifeGain = Math.max(0, this.lifeGain - dt);
       if (this.lifeShake > 0) this.lifeShake -= dt;
       this.bannerT += dt;
       this.updateGreet(dt);
@@ -299,6 +300,16 @@
       GameAudio.sfx('heart');
       this.burst(h.x, h.y, 7, ['#ff4f82', '#ffffff', '#ffb7cd']);
       this.addText('+1', h.x, h.y - 10, '#ffffff', '#c2185b');
+      // κάθε 10 καρδιές = 1 ζωή (μετράνε μόνο όταν λείπει ζωή, ποτέ πάνω από το μέγιστο)
+      if (this.lives < CFG.LIVES && !this.room) {
+        this.lifeBank = (this.lifeBank || 0) + 1;
+        if (this.lifeBank >= CFG.HEARTS_PER_LIFE) {
+          this.lifeBank = 0; this.lives++; this.lifeGain = 1.2;
+          GameAudio.sfx('checkpoint');
+          this.addText('+1 ΖΩΗ', this.p.x + this.p.w / 2, this.p.y - 18, '#ffffff', '#c2185b');
+          this.burst(this.p.x + this.p.w / 2, this.p.y + 10, 16, ['#ff4f82', '#ffffff', '#ffe27a']);
+        }
+      }
     }
     collectSpecial(s) {
       GameAudio.sfx('special');
@@ -640,7 +651,17 @@
         const img = full ? Sprites.hudFull : Sprites.hudEmpty;
         let oy = 0;
         if (this.lifeShake > 0 && i === this.lives) oy = Math.round(Math.sin(this.lifeShake * 40) * 3);
-        ctx.drawImage(img, 8 + i * 32, 8 + oy, img.width * 2, img.height * 2);
+        let sz = 2;
+        if (this.lifeGain > 0 && i === this.lives - 1) sz = 2 + Math.sin(this.lifeGain * 10) * 0.25 * this.lifeGain;
+        const w2 = Math.round(img.width * sz), h2 = Math.round(img.height * sz);
+        ctx.drawImage(img, 8 + i * 32 - Math.round((w2 - img.width * 2) / 2), 8 + oy - Math.round((h2 - img.height * 2) / 2), w2, h2);
+      }
+      // μετρητής 10 καρδιών για νέα ζωή (μόνο όταν λείπει ζωή)
+      if (this.lives < CFG.LIVES && !this.room && this.lives > 0) {
+        const t = (this.lifeBank || 0) + '/' + CFG.HEARTS_PER_LIFE, bx = 8 + CFG.LIVES * 32 + 4;
+        const hs = Sprites.heart.c;
+        ctx.drawImage(hs, bx, 13, hs.width, hs.height);
+        Font.draw(ctx, t, bx + hs.width + 3, 14, '#ffd6e6', '#3b0a24', 1.5);
       }
       if (this.room) { this.drawBanner(ctx); return; }
       // καρδιές συλλογής + special
